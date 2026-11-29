@@ -79,7 +79,7 @@ func (s *Server) ForceDischargeNow() (left time.Duration, cutoffPct int, ok bool
 // exclusive.
 func forceDischargeAt(sched Schedule, now time.Time) (time.Duration, int, bool) {
 	am := activeMode(sched, "", now)
-	if am.Mode != workModeForceDischarge || am.Group < 1 || am.Group > len(sched.Groups) {
+	if !dischargeMode(am.Mode) || am.Group < 1 || am.Group > len(sched.Groups) {
 		return 0, 0, false
 	}
 	g := sched.Groups[am.Group-1]

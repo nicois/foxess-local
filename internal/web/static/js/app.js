@@ -1420,7 +1420,7 @@ function activeWhy(st) {
   if (g?.default) return tr("default mode");
   // the group's number says nothing: when it ends does, and for a force
   // charge / discharge the SoC it stops at (owner, 2026-11-21)
-  if (g && am.mode === "force-discharge") return tr("until {to}, down to {soc} %", { to: am.end, soc: g.fd_soc_pct });
+  if (g && (am.mode === "force-discharge" || am.mode === "vpp-discharge")) return tr("until {to}, down to {soc} %", { to: am.end, soc: g.fd_soc_pct });
   if (g && am.mode === "force-charge") return tr("until {to}, up to {soc} %", { to: am.end, soc: g.fd_soc_pct });
   return tr("until {to}", { to: am.end });
 }
@@ -2325,11 +2325,15 @@ function limitsPanel(st) {
 const SCHED_TEXT = {
   "self-use": tr("Self-use"), "feed-in": tr("Feed-in first"), "backup": tr("Backup"), "peak-shaving": tr("Peak shaving"),
   "power-station": tr("Power station"), "force-charge": tr("Force charge"), "force-discharge": tr("Force discharge"),
+  "vpp-discharge": tr("Force discharge (VPP)"),
 };
-const FORCE_MODES = ["force-charge", "force-discharge"];
+// vpp-discharge is work mode 9, Amber's force discharge (issue 1): shown
+// and kept, offered only on the group that holds it (the API refuses it
+// elsewhere).
+const FORCE_MODES = ["force-charge", "force-discharge", "vpp-discharge"];
 
 function schedKind(mode) {
-  return mode === "force-charge" ? "chg" : mode === "force-discharge" ? "dis" : "base";
+  return mode === "force-charge" ? "chg" : mode === "force-discharge" || mode === "vpp-discharge" ? "dis" : "base";
 }
 
 function hhmmMin(s) {
@@ -2366,6 +2370,7 @@ function schedDetail(g) {
   if (!FORCE_MODES.includes(g.work_mode)) return "";
   const chg = g.work_mode === "force-charge";
   const items = [];
+  if (g.work_mode === "vpp-discharge") items.push(tr("set by a virtual power plant (work mode 9)"));
   if (g.after_cutoff) items.push(tr("after the target: {mode}", { mode: SCHED_TEXT[g.after_cutoff] ?? g.after_cutoff }));
   if (chg) items.push(g.fd_pwr_w > 0 ? tr("charges from the grid") : tr("no charging from the grid"));
   if (g.pv != null) items.push(chg ? (g.pv ? tr("charges from solar") : tr("no charging from solar")) : (g.pv ? tr("discharges with solar") : tr("solar not used")));
@@ -2406,6 +2411,7 @@ function schedGroup(g, gap) {
   const on = g.enabled;
   const dis = on ? "" : " disabled";
   const force = FORCE_MODES.includes(g.work_mode);
+  const modes = g.work_mode === "vpp-discharge" ? [...SCHED_MODES, "vpp-discharge"] : SCHED_MODES;
   const summary = on
     ? `${esc(SCHED_TEXT[g.work_mode] ?? g.work_mode)} · <span class="num">${esc(g.start)}–${esc(g.end)}</span>`
     : `<span class="muted">${esc(gap ? tr("off · free for an override") : tr("off"))}</span>`;
@@ -2417,7 +2423,7 @@ function schedGroup(g, gap) {
         <label>${esc(tr("Start"))}<input type="time" name="g${i}-start" value="${esc(g.start)}"${dis}></label>
         <label>${esc(tr("End"))}<input type="time" name="g${i}-end" value="${esc(g.end)}"${dis}></label>
       </div>
-      <label>${esc(tr("Mode"))}<select name="g${i}-mode"${dis}>${SCHED_MODES.map((m) => `<option value="${m}" ${m === g.work_mode ? "selected" : ""}>${esc(SCHED_TEXT[m])}</option>`).join("")}</select></label>
+      <label>${esc(tr("Mode"))}<select name="g${i}-mode"${dis}>${modes.map((m) => `<option value="${m}" ${m === g.work_mode ? "selected" : ""}>${esc(SCHED_TEXT[m])}</option>`).join("")}</select></label>
       <div class="fields two">
         <label>${esc(tr("Max SoC from grid"))}<span class="unit-in"><input type="number" inputmode="numeric" min="10" max="100" name="g${i}-maxsoc" value="${g.max_soc_pct}"${dis}><span>%</span></span></label>
         <label>${esc(tr("Min SoC on grid"))}<span class="unit-in"><input type="number" inputmode="numeric" min="10" max="100" name="g${i}-minsoc" value="${g.min_soc_on_grid_pct}"${dis}><span>%</span></span></label>

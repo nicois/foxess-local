@@ -273,6 +273,10 @@ var (
 	noPVFlag   = flag.Bool("no-pv", false, "no DC solar (an AC-coupled-only site: the PV strings read 0)")
 )
 
+// vppFlag seeds group 1 as Amber's force discharge (work mode 9, issue 1)
+// running all day, the other windows one slot down.
+var vppFlag = flag.Bool("vpp-group1", false, "seed schedule group 1 as a VPP force discharge (work mode 9, as Amber writes it), the windows one slot down")
+
 // simulate sets the simulated site from the flags.
 func simulate(eps, meter2 int, noPV bool) {
 	epsW = int32(eps)          //nolint:gosec // G115: a small wattage flag
@@ -418,7 +422,11 @@ func seedSchedule(st *store.Store, now time.Time, freeFirst bool) {
 		{2, 1, 34464, 0, 10000, 0, 0},
 		{2, 1, 34464, 1, 34464, 0, 20000},
 	}
-	if freeFirst {
+	switch {
+	case *vppFlag:
+		groups = append([][]uint16{{1, 0x0000, 0x173A, 9, 0x640A, 10, 10000, 0, 1, 2}}, groups...)
+		params = append([][]uint16{{2, 1, 34464, 0, 0, 0, 10000}}, params...)
+	case freeFirst:
 		groups = append([][]uint16{{0, 0, 0, 1, 0x640A, 10, 0, 0, 0, 2}}, groups...)
 		params = append([][]uint16{{2, 1, 34464, 1, 34464, 0, 20000}}, params...)
 	}

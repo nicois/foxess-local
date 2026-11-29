@@ -2515,8 +2515,12 @@ components:
       enum: [self-use, feed-in]
     ScheduleWorkMode:
       type: string
-      description: Per-group work mode (wire enum 1..7).
-      enum: [self-use, feed-in, backup, peak-shaving, power-station, force-charge, force-discharge]
+      description: >-
+        Per-group work mode (wire enum 1..7). vpp-discharge is wire mode 9,
+        the force discharge Amber writes through the FoxESS cloud (outside
+        the spec's enum). A schedule write keeps it on a group the inverter
+        already holds it on; setting it on any other group is 400.
+      enum: [self-use, feed-in, backup, peak-shaving, power-station, force-charge, force-discharge, vpp-discharge]
     Limits:
       type: object
       required: [import_w, export_w]

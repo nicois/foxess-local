@@ -17,6 +17,11 @@ const (
 	slotSocMin   = 10    // max SoC / min SoC on grid / fd SoC
 	slotFdPwrMax = 10500 // fd power W
 	slotWMMax    = 7     // spec Table 3-11 work-mode enum (1 SelfUse .. 7 ForceDischarge)
+	// wmVPPDischarge is the force discharge Amber writes through the
+	// FoxESS cloud (issue 1, 2026-11-29; profile §5): outside the spec's
+	// enum. A write may keep it on a group the inverter holds it on, never
+	// put it on another.
+	wmVPPDischarge = 9
 
 	regWorkMode  = 41000 // 0xA028: 0 self-use / 1 feed-in priority
 	regImportLim = 41021 // 0xA03D: import limit W (×2 registers)
@@ -276,6 +281,9 @@ func scheduleWriteFrames(c Command, current []RegisterValue, envFn byte) ([]fram
 	for k := range slots {
 		slots[k] = unusedShape(slots[k])
 	}
+	if err := requireHeldModes(slots, cur); err != nil {
+		return nil, nil, err
+	}
 
 	var (
 		frs []frame.Frame
@@ -323,6 +331,20 @@ func unusedShape(s slot) slot {
 	return s
 }
 
+// requireHeldModes errors when a slot carries work mode 9 that the
+// inverter's table (the read phase) does not hold on that slot.
+func requireHeldModes(slots []slot, cur map[uint16]uint16) error {
+	for k, s := range slots {
+		if s.wm != wmVPPDischarge {
+			continue
+		}
+		if cur[regAddr(regSlotTable+slotRegs*k+slotWorkMode)] != wmVPPDischarge {
+			return fmt.Errorf("%w: group %d", ErrModeNotHeld, k+1)
+		}
+	}
+	return nil
+}
+
 // requireBlock errors when any register of a ×cnt block at base is absent.
 func requireBlock(cur map[uint16]uint16, base, cnt int, name string) error {
 	for i := range cnt {
@@ -347,7 +369,7 @@ func slotTableBlock(slots []slot, cur map[uint16]uint16) []uint16 {
 		table[off+slotStart] = uint16(s.start)
 		//nolint:gosec // G115: validated packed HHMM.
 		table[off+slotEnd] = uint16(s.end)
-		//nolint:gosec // G115: validated wire enum 1..7.
+		//nolint:gosec // G115: validated wire enum 1..7 or 9.
 		table[off+slotWorkMode] = uint16(s.wm)
 		//nolint:gosec // G115: validated 0..100 percent pairs.
 		table[off+slotPackedSoc] = uint16(s.maxsoc)<<8 | uint16(s.minsoc)

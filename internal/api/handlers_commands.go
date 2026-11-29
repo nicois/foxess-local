@@ -133,6 +133,9 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request, tk Token
 		return
 	}
 	params, readBack, p := validateSchedule(req)
+	if p == nil {
+		p = s.checkHeldModes(req)
+	}
 	if p != nil {
 		writeProblem(w, http.StatusBadRequest, *p)
 		return
@@ -434,6 +437,27 @@ type scheduleGroupReq struct {
 	FdPwrW          int    `json:"fd_pwr_w"`
 }
 
+// checkHeldModes refuses a vpp-discharge group the stored table does
+// not hold on that group: foxess-local keeps Amber's mode 9 through an
+// edit, but has only Amber's writes as evidence of what it does, so it
+// never creates one (the gateway re-checks against its read).
+func (s *Server) checkHeldModes(req scheduleRequest) *problem {
+	var held Schedule
+	for i, g := range req.Groups {
+		if !g.Enabled || g.WorkMode != workModeVPPDischarge {
+			continue
+		}
+		if held.Groups == nil {
+			// an unreadable table holds nothing: refused (fail closed)
+			held, _, _ = s.storedSchedule()
+		}
+		if i >= len(held.Groups) || held.Groups[i].WorkMode != workModeVPPDischarge {
+			return badFieldPtr(fmt.Sprintf("groups[%d].work_mode", i), "vpp-discharge is kept on a group the inverter holds it on; it cannot be set")
+		}
+	}
+	return nil
+}
+
 // hhmmRe is the spec's HH:MM pattern (00:00..23:59).
 var hhmmRe = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
@@ -586,14 +610,14 @@ func packedHHMM(minutes int) int {
 }
 
 // parseScheduleWorkMode maps the spec's schedule work-mode names to
-// the wire enum (1..7).
+// the wire enum (1..7, and 9 for vpp-discharge).
 func parseScheduleWorkMode(v string) (int, error) {
 	for wire := range scheduleWorkModes {
 		if scheduleWorkModes[wire] == v {
 			return wire, nil
 		}
 	}
-	return 0, fmt.Errorf("must be one of self-use, feed-in, backup, peak-shaving, power-station, force-charge, force-discharge")
+	return 0, fmt.Errorf("must be one of self-use, feed-in, backup, peak-shaving, power-station, force-charge, force-discharge (or vpp-discharge, kept where the inverter holds it)")
 }
 
 // checkScheduleOverlap enforces the containment-only rule (partial

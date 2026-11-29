@@ -78,6 +78,13 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- A force discharge Amber starts through the FoxESS cloud is shown as a
+  force discharge ("Force discharge (VPP)"), not as self-use. Amber
+  writes schedule work mode 9, which is outside FoxESS's documented
+  modes. Saving the schedule, or an automation's override, while
+  Amber's window runs now keeps it. Before, it was rewritten as
+  self-use, which ended Amber's discharge. foxess-local does not set
+  mode 9 itself. The battery forecast counts the window as a discharge.
 - The device check's power balance counts the second CT. On a site
   with AC-coupled solar it failed while that solar generated, and the
   live values dropped to unknown.

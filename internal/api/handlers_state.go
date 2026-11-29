@@ -71,6 +71,10 @@ const (
 	workModePowerStation   = "power-station"
 	workModeForceCharge    = "force-charge"
 	workModeForceDischarge = "force-discharge"
+	// workModeVPPDischarge is wire mode 9: the force discharge Amber
+	// writes through the FoxESS cloud (issue 1; profile §5). Outside the
+	// spec enum; a schedule write may keep it, never create it.
+	workModeVPPDischarge = "vpp-discharge"
 )
 
 // Power is the spec's Power schema (the 150 B telemetry, signed W).
@@ -564,8 +568,9 @@ func batteryState(st store.State) string {
 	return "idle"
 }
 
-// scheduleWorkModes maps the wire enum (1..7) to the spec's Schedule
-// work-mode names (0/unknown → self-use, the disabled-group default).
+// scheduleWorkModes maps the wire enum (1..7, and Amber's 9) to the
+// spec's Schedule work-mode names (0/unknown → self-use, the
+// disabled-group default).
 var scheduleWorkModes = map[int]string{
 	1: workModeSelfUse,
 	2: workModeFeedIn,
@@ -574,6 +579,13 @@ var scheduleWorkModes = map[int]string{
 	5: workModePowerStation,
 	6: workModeForceCharge,
 	7: workModeForceDischarge,
+	9: workModeVPPDischarge,
+}
+
+// dischargeMode reports whether a schedule work mode is a force
+// discharge (the spec's 7, or Amber's 9).
+func dischargeMode(m string) bool {
+	return m == workModeForceDischarge || m == workModeVPPDischarge
 }
 
 // scheduleOf maps the store's slot table to the spec's Schedule
@@ -596,7 +608,7 @@ func scheduleOf(slots []store.Slot, enabled bool) Schedule {
 			g.FdSocPct = sl.FDSoc
 			g.FdPwrW = sl.FDPower
 			g.Default = sl.Enabled && g.Start == hhmmZero && g.End == hhmmDayEnd
-			if g.WorkMode == schedForceCharge || g.WorkMode == schedForceDischarge {
+			if g.WorkMode == schedForceCharge || dischargeMode(g.WorkMode) {
 				if name, ok := afterCutoffs[sl.AfterCutoff]; ok {
 					g.AfterCutoff = &name
 				}

@@ -128,6 +128,7 @@ var (
 	ErrScheduleOverlap = errors.New("gateway: schedule_overlap: enabled windows overlap")
 	ErrScheduleWindow  = errors.New("gateway: schedule_window: end <= start")
 	ErrMissingCurrent  = errors.New("gateway: missing current register data")
+	ErrModeNotHeld     = errors.New("gateway: work mode 9 only on a group the inverter already holds it on")
 	ErrInFlight        = errors.New("gateway: a command is already in flight")
 	ErrUnknownCommand  = errors.New("gateway: unknown command id")
 	ErrEchoMismatch    = errors.New("gateway: echo does not match the in-flight command")
@@ -625,11 +626,18 @@ func validateSlot(pfx string, s slot) (window, error) {
 	if err := rangeInt(pfx+"fdpwr", s.fdpwr, 0, limitMax); err != nil {
 		return window{}, err
 	}
+	wmLo := 1
 	if s.en == 0 {
-		return window{lo: -1}, rangeInt(pfx+"workmode", s.wm, 0, slotWMMax)
+		wmLo = 0
 	}
-	if err := rangeInt(pfx+"workmode", s.wm, 1, slotWMMax); err != nil {
-		return window{}, err
+	// work mode 9 is checked against the read (scheduleWriteFrames)
+	if s.wm != wmVPPDischarge {
+		if err := rangeInt(pfx+"workmode", s.wm, wmLo, slotWMMax); err != nil {
+			return window{}, err
+		}
+	}
+	if s.en == 0 {
+		return window{lo: -1}, nil
 	}
 	if err := enabledSlotBounds(pfx, s); err != nil {
 		return window{}, err
