@@ -27,6 +27,14 @@
 // power over-reads below about 1 kW of discharge (profile §5 31022), so
 // the learnt discharge factor depends on the load; snapshots supersede
 // it.
+//
+// What to make of the battery's own figure is the installation's choice
+// (Mode; owner, 2026-11-29). The BMS corrects its SoC now and then, by
+// as much as 13 % when a forced charge or discharge stops (2026-11-28,
+// one correction wrong and one right by the energy count): Follow takes
+// each snapshot's figure at once (what the cloud shows), Ease glides to
+// it, and Full counts energy from the battery's first figure, taking
+// its figure again only when it reports 100 %.
 package socest
 
 import (
@@ -64,7 +72,42 @@ const (
 	// at most this share of the energy flowing with it.
 	maxReverse = 0.1
 	whPerHour  = 3600 // seconds per hour, for W·s → Wh
+
+	// easeTau: Ease closes the gap to a new snapshot's figure with this
+	// time constant (two thirds of it in easeTau, 95 % in three).
+	easeTau = 10 * time.Minute
+	// seedMaxAge: Full continues from a stored estimate at most this old
+	// (a restart; the energy in the gap is not counted).
+	seedMaxAge = 10 * time.Minute
+	// fullDeci: the snapshot's figure for a full battery (0.1 %).
+	fullDeci = 1000
 )
+
+// Mode is what the estimate makes of the battery's own SoC.
+type Mode string
+
+// The modes.
+const (
+	// Follow takes each snapshot's figure as it comes: the estimate shows
+	// what the battery (and the cloud) says, corrections included.
+	Follow Mode = "follow"
+	// Ease moves toward each snapshot's figure over easeTau: a
+	// correction shows as a glide, not a step.
+	Ease Mode = "ease"
+	// Full counts energy from the battery's first figure (or the last
+	// stored estimate) and takes its figure again only at 100 %: the
+	// BMS's corrections below full are not shown.
+	Full Mode = "full"
+)
+
+// ParseMode is the mode named s.
+func ParseMode(s string) (Mode, bool) {
+	switch m := Mode(s); m {
+	case Follow, Ease, Full:
+		return m, true
+	}
+	return "", false
+}
 
 // Reading is the newest reported SoC and its estimate.
 type Reading struct {
@@ -108,16 +151,77 @@ type Estimator struct {
 	// the newest snapshot SoC (%) and when it arrived; anchorAt zero = none
 	anchorPct float64
 	anchorAt  time.Time
+
+	mode Mode // "" = Follow
+	// ease is the part of the last snapshot's correction Ease has yet to
+	// apply (%).
+	ease float64
+	// based: the estimate starts from the battery's figure (a snapshot,
+	// a full battery or a stored estimate), which Full then counts from.
+	based bool
+	// seedPct / seedAt: the stored estimate Full continues from after a
+	// restart (seedAt zero = none).
+	seedPct float64
+	seedAt  time.Time
+}
+
+// SetMode sets what the estimate makes of the battery's figure (an
+// unknown mode is Follow). A change applies from the next reading.
+func (e *Estimator) SetMode(m Mode) {
+	if _, ok := ParseMode(string(m)); !ok {
+		m = Follow
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if m != e.curMode() {
+		e.ease = 0
+	}
+	e.mode = m
+}
+
+// Mode is the current mode.
+func (e *Estimator) Mode() Mode {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.curMode()
+}
+
+// curMode is Mode under e.mu.
+func (e *Estimator) curMode() Mode {
+	if e.mode == "" {
+		return Follow
+	}
+	return e.mode
+}
+
+// Seed is the last estimate stored before a restart: Full continues
+// from it when it is at most seedMaxAge old at the first reading.
+func (e *Estimator) Seed(at time.Time, pct float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.seedPct, e.seedAt = pct, at
 }
 
 // Anchor takes the BMS's SoC from a snapshot (0.1 %): it becomes the
 // estimate, from which the next readings integrate.
+// Ease makes it the target instead; Full takes it only at 100 % or as
+// its starting point.
 func (e *Estimator) Anchor(at time.Time, deciPct int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.anchorPct, e.anchorAt = float64(deciPct)/deciPerPct, at
-	if e.have {
-		e.last.Pct = e.anchorPct
+	if !e.have {
+		return // the first reading starts from it
+	}
+	switch e.curMode() {
+	case Ease:
+		e.ease = e.anchorPct - e.last.Pct
+	case Full:
+		if deciPct >= fullDeci || !e.based {
+			e.last.Pct, e.based = e.anchorPct, true
+		}
+	case Follow:
+		e.last.Pct, e.based = e.anchorPct, true
 	}
 }
 
@@ -133,26 +237,69 @@ func (e *Estimator) Observe(now time.Time, raw, battW, capWh int) float64 {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	fresh := capWh > 0 && e.anchored(now)
-	est := float64(raw)
-	switch {
-	case e.have && capWh > 0:
-		est = e.last.Pct + e.integrate(now, battW, capWh, fresh)
-	case fresh:
-		est = e.anchorPct
-	}
+	full := e.curMode() == Full
+	est := e.next(now, raw, battW, capWh, fresh)
 	if e.have && raw != e.last.Raw {
 		e.tick(raw-e.last.Raw, capWh)
-		if !fresh {
+		if !fresh && !full {
 			est = float64(raw) // the reported SoC changes when the BMS reaches it
 		}
 	}
-	if !fresh {
+	switch {
+	case full && !fresh && raw >= pctMax:
+		est, e.based = pctMax, true // no snapshots (another model): the reported full
+	case !fresh && !full:
 		est = min(max(est, float64(raw)-deadBand), float64(raw)+deadBand)
 	}
 	est = min(max(est, 0), pctMax)
 	e.have, e.ok = true, capWh > 0
 	e.last, e.lastW = Reading{Raw: raw, Pct: est, At: now}, battW
 	return est
+}
+
+// next is the estimate before the reported SoC's rules: the last one
+// moved by the energy since (and Ease's correction), or the starting
+// point at the first reading.
+func (e *Estimator) next(now time.Time, raw, battW, capWh int, fresh bool) float64 {
+	full := e.curMode() == Full
+	switch {
+	case e.have && capWh > 0:
+		// Full counts unscaled: the learnt factor is measured against
+		// the reported SoC, which Full does not follow
+		est := e.last.Pct + e.integrate(now, battW, capWh, fresh || full)
+		if e.curMode() == Ease {
+			est += e.easeStep(now, fresh)
+		}
+		return est
+	case full && capWh > 0 && e.seedOK(now) && (!fresh || e.anchorPct < pctMax):
+		e.based = true
+		return e.seedPct
+	case fresh:
+		e.based = true
+		return e.anchorPct
+	}
+	return float64(raw)
+}
+
+// easeStep is the part of the pending correction Ease applies since the
+// last reading (all of it is dropped once no fresh snapshot backs it:
+// the reported SoC's band rules then).
+func (e *Estimator) easeStep(now time.Time, fresh bool) float64 {
+	dt := now.Sub(e.last.At)
+	if !fresh || e.ease == 0 || dt <= 0 {
+		if !fresh {
+			e.ease = 0
+		}
+		return 0
+	}
+	c := e.ease * (1 - math.Exp(-dt.Seconds()/easeTau.Seconds()))
+	e.ease -= c
+	return c
+}
+
+// seedOK reports whether a stored estimate is there to continue from.
+func (e *Estimator) seedOK(now time.Time) bool {
+	return !e.seedAt.IsZero() && now.Sub(e.seedAt) <= seedMaxAge && e.seedAt.Sub(now) <= maxGap
 }
 
 // integrate is the change since the last reading, % (0 across a gap,

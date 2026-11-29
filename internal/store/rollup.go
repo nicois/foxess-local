@@ -348,6 +348,24 @@ const minuteLayout = "2006-01-02T15:04"
 var aggByMinuteSQL = "SELECT substr(ts, 1, 16) AS m, " +
 	strings.TrimPrefix(strings.TrimSpace(aggSQL), "SELECT ") + " GROUP BY m ORDER BY m"
 
+// LastSocEstimate is the newest stored SoC estimate (0.01 %) at or
+// after since, and its sample's time; ok false when there is none.
+func (s *Store) LastSocEstimate(since time.Time) (at time.Time, centi int, ok bool, err error) {
+	var ts string
+	err = s.rdb.QueryRow(`SELECT ts, soc_est FROM telemetry
+		WHERE ts >= ? AND soc_est IS NOT NULL ORDER BY ts DESC LIMIT 1`, encTS(since)).Scan(&ts, &centi)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return time.Time{}, 0, false, nil
+	case err != nil:
+		return time.Time{}, 0, false, fmt.Errorf("store: last soc estimate: %w", err)
+	}
+	if at, err = decTS(ts); err != nil {
+		return time.Time{}, 0, false, fmt.Errorf("store: last soc estimate: %w", err)
+	}
+	return at, centi, true, nil
+}
+
 // lastSocByMinute is each minute's SoC of its last-arriving sample
 // (rowid = arrival order, as socWindowSQL), and its last SoC estimate
 // (0.01 %; absent when no sample has one).

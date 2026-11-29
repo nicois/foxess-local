@@ -2926,6 +2926,13 @@ async function setupAction(action) {
       if (await setupSave("/settings", "PUT", { "site.meter2_label": label }, tr("saved"))) render();
       break;
     }
+    case "setup-soc-estimate":
+    case "setup-soc-estimate-reset": {
+      const pick = action.endsWith("-reset") ? null : document.querySelector('input[name="soc-estimate"]:checked')?.value;
+      if (pick === undefined) return;
+      if (await setupSave("/settings", "PUT", { "battery.soc_estimate": pick }, tr("saved"))) render();
+      break;
+    }
     case "setup-zone": {
       const z = byId("setup-zone").value.trim();
       if (!z) { toast(tr("choose the inverter's time zone"), "warn"); return; }
@@ -3285,8 +3292,39 @@ async function renderSite() {
   <section class="stack">
     ${zonePanel(ctx, cfg)}
     ${capacityPanel(ctx)}
+    ${socEstimatePanel(ctx)}
     ${meter2Panel(ctx)}
   </section>`;
+}
+
+// SOC_ESTIMATE_TEXT: the battery.soc_estimate modes, [title, what it
+// does] (owner, 2026-11-29).
+const SOC_ESTIMATE_TEXT = () => ({
+  follow: [tr("Follow the battery"),
+    tr("Show the battery's own figure as soon as it sends one (about every 5 minutes): what the FoxESS cloud shows. When the battery corrects itself, the figure jumps.")],
+  ease: [tr("Ease to the battery's figure"),
+    tr("Follow the battery, but move to a corrected figure gradually: two thirds of the way in 10 minutes.")],
+  full: [tr("Trust the battery only when full"),
+    tr("Count the energy in and out from the battery's first figure, and take its figure again only when it reports 100 %. Its corrections in between are not shown; on days without a full charge the count can drift.")],
+});
+
+// socEstimatePanel: what the state of charge shown makes of the
+// battery's own figure (an expert setting).
+function socEstimatePanel(ctx) {
+  const cur = ctx.val("battery.soc_estimate") ?? "follow";
+  const text = SOC_ESTIMATE_TEXT();
+  const choice = (k) => `<label class="choice radio"><input type="radio" name="soc-estimate" value="${k}" ${k === cur ? "checked" : ""}>
+      <span class="choice-title">${esc(text[k][0])}${k === cur ? ` <span class="chip">${esc(tr("current"))}</span>` : ""}</span><span class="choice-desc">${esc(text[k][1])}</span></label>`;
+  return `<article class="panel">
+    <h3>${esc(tr("Battery state of charge"))} <span class="chip muted">${esc(tr("expert"))}</span></h3>
+    <p class="muted small">${esc(tr("The battery sends its own state of charge about every 5 minutes, and now and then corrects it by several percent at once, for example when a forced charge or discharge stops. Choose what the pages show."))}</p>
+    <div class="choices">${["follow", "ease", "full"].map(choice).join("")}</div>
+    <p class="muted small">${esc(tr("Currently {label} ({source}).", { label: text[cur]?.[0] ?? cur, source: SOURCE_TEXT[ctx.src("battery.soc_estimate")] ?? "" }))}</p>
+    <div class="btn-row">
+      <button type="button" class="cmd" data-action="setup-soc-estimate">${esc(tr("Save"))}</button>
+      ${ctx.src("battery.soc_estimate") === "ui" ? `<button type="button" class="ghost" data-action="setup-soc-estimate-reset">${esc(tr("Back to the default"))}</button>` : ""}
+    </div>
+  </article>`;
 }
 
 // meter2Panel: what the second CT (meter 2) measures — it names the
@@ -3877,6 +3915,8 @@ document.addEventListener("click", async (e) => {
     case "setup-refresh":
     case "setup-zone":
     case "setup-m2":
+    case "setup-soc-estimate":
+    case "setup-soc-estimate-reset":
     case "setup-set-clock":
     case "setup-capacity":
     case "setup-access":

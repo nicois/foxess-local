@@ -22,6 +22,21 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- A choice of what the battery's state of charge shows (System → Site,
+  expert; `battery.soc_estimate`, also `[battery] soc_estimate` in the
+  config file). The battery sends its own figure about every 5 minutes,
+  and now and then corrects it by several percent at once: on one KH10
+  by 13 % when a force charge or discharge stopped.
+  - `follow` (the default, as before): each figure as it comes, as the
+    cloud shows it.
+  - `ease`: a corrected figure is reached gradually, two thirds of the
+    way in 10 minutes, instead of in one step.
+  - `full`: the energy in and out is counted from the battery's first
+    figure, and its figure is taken again only when it reports 100 %.
+    A restart continues the count.
+
+  `tools/socreplay -mode` replays a database in each mode.
+
 - `examples/aemo-spike` can push its metrics (the dispatch price, the
   SoC it saw, its override and decisions, failures) to an OpenTelemetry
   collector over OTLP/HTTP, for Grafana via Mimir or Prometheus. It is

@@ -57,7 +57,7 @@ const tsLayout = "2006-01-02T15:04:05.000000000Z"
 var errViolations = errors.New("invariant violations")
 
 type options struct {
-	db, since, until, csv       string
+	db, since, until, csv, mode string
 	capWh                       int
 	learned, verbose, noAnchors bool
 }
@@ -71,6 +71,7 @@ func main() {
 	flag.BoolVar(&o.learned, "learned", false, "start from the stored energy per percent (socest.learned) instead of learning from nothing")
 	flag.StringVar(&o.csv, "csv", "", "also write every row (ts, raw, batt W, estimate) to this CSV file")
 	flag.BoolVar(&o.verbose, "v", false, "list every tick")
+	flag.StringVar(&o.mode, "mode", string(socest.Follow), "the estimate's mode: follow, ease or full (the checks model follow; another mode is only replayed, for -csv)")
 	flag.BoolVar(&o.noAnchors, "no-anchors", false, "ignore the snapshots' BMS SoC (the fallback model alone)")
 	flag.Parse()
 	if err := run(o, time.Now()); err != nil {
@@ -110,7 +111,11 @@ func run(o options, now time.Time) error {
 			return err
 		}
 	}
-	res := replay(rows, anchors, capWh, learned)
+	mode, ok := socest.ParseMode(o.mode)
+	if !ok {
+		return fmt.Errorf("-mode %q: want follow, ease or full", o.mode)
+	}
+	res := replay(rows, anchors, capWh, learned, mode)
 	fmt.Printf("%s → %s\n", rows[0].TS.UTC().Format(time.RFC3339), rows[len(rows)-1].TS.UTC().Format(time.RFC3339))
 	if err := report(os.Stdout, res, capWh, o.verbose); err != nil {
 		return err

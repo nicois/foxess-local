@@ -425,6 +425,7 @@ func tokenStoreOpen(path string, clk func() time.Time) (*api.TokenStore, error) 
 // it is built).
 func (h *handle) buildService(p *prox.Prox) error {
 	h.restoreSocLearned() // before the first reading
+	h.restoreSocSeed(time.Now())
 	budget, err := budgetOptions(h.cfg.Writes)
 	if err != nil {
 		return err

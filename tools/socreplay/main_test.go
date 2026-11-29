@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"foxesslocal/internal/socest"
 )
 
 const synthCapWh = 42000
@@ -85,7 +87,7 @@ func noViolations(t *testing.T, res result) {
 // per percent learnt.
 func TestReplayDeadBandBMS(t *testing.T) {
 	rows, _ := synth(deadBandBMS(), 0, 0)
-	res := replay(rows, nil, synthCapWh, nil)
+	res := replay(rows, nil, synthCapWh, nil, socest.Follow)
 	noViolations(t, res)
 	cp, cj, rp, rj := groupMeans(res)
 	t.Logf("continuing pinned %.3f jump %.3f, reversal pinned %.3f jump %.3f", cp, cj, rp, rj)
@@ -101,7 +103,7 @@ func TestReplayDeadBandBMS(t *testing.T) {
 // is invisible on continuing ticks, but each reversal jumps.
 func TestReplayRoundingBMS(t *testing.T) {
 	rows, _ := synth(func(s float64) int { return int(math.Round(s)) }, 0, 0)
-	res := replay(rows, nil, synthCapWh, nil)
+	res := replay(rows, nil, synthCapWh, nil, socest.Follow)
 	noViolations(t, res)
 	cp, cj, rp, rj := groupMeans(res)
 	t.Logf("continuing pinned %.3f jump %.3f, reversal pinned %.3f jump %.3f", cp, cj, rp, rj)
@@ -117,7 +119,7 @@ func TestReplayRoundingBMS(t *testing.T) {
 // band's edge until learnt.
 func TestReplayMiscalibrated(t *testing.T) {
 	rows, _ := synth(deadBandBMS(), 0, 0)
-	res := replay(rows, nil, 35000, nil)
+	res := replay(rows, nil, 35000, nil, socest.Follow)
 	noViolations(t, res)
 	if early := res.Ticks[1].Pinned; early < 0.1 {
 		t.Errorf("first ticks pinned %.3f: a fast estimate waits at the edge", early)
@@ -133,7 +135,7 @@ func TestReplayMiscalibrated(t *testing.T) {
 // over-read.
 func TestReplayAnchored(t *testing.T) {
 	rows, anchors := synth(deadBandBMS(), 5*time.Minute, 0)
-	res := replay(rows, anchors, synthCapWh, nil)
+	res := replay(rows, anchors, synthCapWh, nil, socest.Follow)
 	noViolations(t, res)
 	if len(res.Drift) < len(anchors)-2 {
 		t.Fatalf("%d drifts for %d snapshots", len(res.Drift), len(anchors))
@@ -147,7 +149,7 @@ func TestReplayAnchored(t *testing.T) {
 		t.Errorf("max drift %.3f with an accurate power reading", m)
 	}
 	rows, anchors = synth(deadBandBMS(), 5*time.Minute, 250)
-	res = replay(rows, anchors, synthCapWh, nil)
+	res = replay(rows, anchors, synthCapWh, nil, socest.Follow)
 	noViolations(t, res)
 	if d := mean(res.Drift); d > -0.02 { // 250 W × 5 min ≈ 0.05 % too low on discharge
 		t.Errorf("mean drift %.3f: the over-read should show", d)

@@ -479,7 +479,7 @@ and **31039 ×16** (fn03).
 | 31021 | battery current | 0.1 A | 0 | |
 | 31022 | battery power (s16) | 1 W, + = discharge | −28 W | `battery_w` = −value (+ = charging). = 31020 × 31021 (median +14 W). **Over-reads at low discharge power** (2026-11-20, rainbow 11-16→11-19): below 0.7 kW the inverter reports ~250 W more leaving the battery than the BMS counts (`187a`, `1879`) and than leaves as AC (31008); above 4 kW they agree within ~3 %. Integrating it overstates overnight discharge by up to ~50 %. Idle at 100 %: 31021 = 0.0 A, 31022 ≈ −26 W. |
 | 31023 | battery temp | 0.1 °C | 27.6 °C | history `t_batt` |
-| 31024 | battery SoC | % | 100 (snap61: 99–100) | `soc_pct`. **Lags the BMS with a 1 % dead band** (2026-11-20): against `1908` (BMS SoC, 0.1 %) it reads ≈ ceil while discharging and ≈ floor while charging — it changes when the BMS SoC reaches the shown value, and after a reversal only once the BMS has moved a full percent. |
+| 31024 | battery SoC | % | 100 (snap61: 99–100) | `soc_pct`. **Lags the BMS with a 1 % dead band** (2026-11-20): against `1908` (BMS SoC, 0.1 %) it reads ≈ ceil while discharging and ≈ floor while charging — it changes when the BMS SoC reaches the shown value, and after a reversal only once the BMS has moved a full percent. **Not always** (2026-11-28, the stick): after the BMS corrected `1908` by −13.2 % when a force charge stopped, 31024 did not follow, and over the evening force discharge it fell 1 % per 230–370 Wh (1 % of the pack is 419 Wh) — by 08:40Z it read 50 against `1908` 63 and a count of the battery power from a common start 62. So 31024 is not a dead-banded copy of `1908`; how the inverter derives it is open (§8). |
 | 31025 / 31026 | BMS charge / discharge current limit | 0.1 A | 0 / 50.0 A (full: no charge) | history `bms_chg_a` (31025; the BMS derives it from battery temp + SoC) |
 | 31027 | inverter state enum | | 3 (on-grid, normal) | |
 | 31028 | BMS connected | | 1 | |
@@ -631,6 +631,11 @@ surface.
       export + 57000 r2 per-window), 41029 scale (int16 signed), default work
       mode r23, packed MaxSoC:MinSoCOnGrid at r4/r14/r24, K12104 parameter groups +
       installer identity. OQ-4 **largely resolved**; open items below remain.
+- [ ] How the inverter derives 31024 (battery SoC): it is not a
+      dead-banded copy of the BMS's `1908` (2026-11-28, §5 31024 — 14 %
+      apart after a BMS correction the register did not follow). Compare
+      the two over a full charge and a correction with the cloud in the
+      loop (what the FoxESS app shows).
 - [ ] Grid-charge-disable flag register (ChargingTime group; ask owner to
       dump the installer ChargingTime JSON).
 - [ ] Limit-rounding step (set e.g. export 4973 → observe device rewrite).

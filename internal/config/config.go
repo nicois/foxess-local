@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"foxesslocal/internal/quirks"
+	"foxesslocal/internal/socest"
 
 	"foxesslocal/internal/forward"
 	"foxesslocal/internal/policy"
@@ -34,7 +35,7 @@ const (
 // there is stored in the database and wins over the file; InFile tells
 // whether the file sets one (the source Settings shows).
 var UISettable = append([]string{
-	"battery.capacity_wh", "access.public_read_only", "access.public_all_pages", "forward.mode",
+	"battery.capacity_wh", "battery.soc_estimate", "access.public_read_only", "access.public_all_pages", "forward.mode",
 	"notify.webhook_url", "notify.ntfy_url",
 	"store.write_delay_s",
 	"update.check_interval_h", "update.prerelease", "update.auto_apply", "site.time_zone",
@@ -123,6 +124,22 @@ type Broker struct {
 // reported as SoC × CapacityWh when known.
 type Battery struct {
 	CapacityWh int `toml:"capacity_wh"`
+	// SocEstimate is what the SoC estimate makes of the battery's own
+	// figure (socest.Mode: follow, ease or full). Unset = follow.
+	SocEstimate string `toml:"soc_estimate"`
+}
+
+// check validates the [battery] section.
+func (b Battery) check() error {
+	if b.CapacityWh < 0 {
+		return fmt.Errorf("battery.capacity_wh: %d must be > 0", b.CapacityWh)
+	}
+	if m := b.SocEstimate; m != "" {
+		if _, ok := socest.ParseMode(m); !ok {
+			return fmt.Errorf("battery.soc_estimate: %q must be follow, ease or full", m)
+		}
+	}
+	return nil
 }
 
 // Update is the self-upgrade channel (design D-023).
@@ -495,8 +512,8 @@ func (c *Config) applyDefaults() error {
 	if c.Tokens.Path == "" {
 		c.Tokens.Path = filepath.Join(c.StateDir, "tokens.json")
 	}
-	if c.Battery.CapacityWh < 0 {
-		return fmt.Errorf("battery.capacity_wh: %d must be > 0", c.Battery.CapacityWh)
+	if err := c.Battery.check(); err != nil {
+		return err
 	}
 	if old := c.Broker.CertManifest; old != "" {
 		if c.Certs.Manifest != "" {

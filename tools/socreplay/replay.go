@@ -76,12 +76,16 @@ type replayer struct {
 	cur      tick // the interval being measured
 	anchorAt time.Time
 	anchorP  float64
+	mode     socest.Mode
 }
 
 // replay runs the rows, and the snapshots between them, through a fresh
-// estimator (restored from learned when given).
-func replay(rows []row, anchors []anchor, capWh int, learned *socest.Learned) result {
-	p := &replayer{capWh: capWh, res: result{Rows: len(rows), Est: make([]float64, len(rows))}}
+// estimator (restored from learned when given) in mode. The invariant
+// checks and the per-tick measures model Follow; another mode is only
+// replayed (its estimates, for the CSV).
+func replay(rows []row, anchors []anchor, capWh int, learned *socest.Learned, mode socest.Mode) result {
+	p := &replayer{capWh: capWh, mode: mode, res: result{Rows: len(rows), Est: make([]float64, len(rows))}}
+	p.e.SetMode(mode)
 	if learned != nil {
 		p.e.Restore(*learned)
 	}
@@ -127,6 +131,10 @@ func (p *replayer) step(r row) float64 {
 	l := p.e.Learned() // the factor this reading integrates with
 	fresh := p.fresh(r.TS)
 	est := p.e.Observe(r.TS, r.Soc, r.Batt, p.capWh)
+	if p.mode != socest.Follow {
+		p.started, p.prev, p.prevEst = true, r, est
+		return est
+	}
 	lo, hi := 0.0, float64(pctMax)
 	if !fresh {
 		lo, hi = math.Max(float64(r.Soc)-deadBand, 0), math.Min(float64(r.Soc)+deadBand, pctMax)

@@ -94,10 +94,36 @@ const (
 	pctPerUnit  = 100
 )
 
-// anchorSoc takes the BMS's SoC (0.1 %) from a snapshot: the estimate
-// continues from it (D-028).
+// anchorSoc takes the BMS's SoC (0.1 %) from a snapshot: what the
+// estimate makes of it is the battery.soc_estimate setting's (D-028).
 func (h *handle) anchorSoc(at time.Time, deciPct int) {
+	h.applySocMode()
 	h.soc.est.Anchor(at, deciPct)
+}
+
+// applySocMode sets the estimate's mode from the settings (a change
+// applies from the next snapshot or reading).
+func (h *handle) applySocMode() {
+	if h.set != nil {
+		h.soc.est.SetMode(h.set.Get().SocEstimate)
+	}
+}
+
+// socSeedAge bounds the stored estimate the full mode continues from
+// (the estimator holds it to its own limit too).
+const socSeedAge = 10 * time.Minute
+
+// restoreSocSeed hands the estimator the last stored estimate, which
+// the full mode continues from after a restart.
+func (h *handle) restoreSocSeed(now time.Time) {
+	at, centi, ok, err := h.st.LastSocEstimate(now.Add(-socSeedAge))
+	if err != nil {
+		slog.Warn("soc estimate: reading the last stored estimate", "err", err)
+		return
+	}
+	if ok {
+		h.soc.est.Seed(at, float64(centi)/centiPerPct)
+	}
 }
 
 // observeSoc takes one live reading (the SoC, the battery power and
@@ -110,6 +136,7 @@ func (h *handle) observeSoc(soc byte, battW, selfW int32, now time.Time) *float6
 		return nil
 	}
 	v := h.set.Get()
+	h.soc.est.SetMode(v.SocEstimate)
 	est := h.soc.est.Observe(now, int(soc), int(battW), v.CapacityWh)
 	p := socalert.Params{Threshold: v.SocThresholdPct, Horizon: v.SocHorizon, Window: v.SocWindow, P: v.SocPValue, Zone: v.SiteZone}
 	var sess socalert.Session

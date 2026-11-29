@@ -14,6 +14,7 @@ import (
 
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/policy"
+	"foxesslocal/internal/socest"
 	"foxesslocal/internal/store"
 )
 
@@ -264,4 +265,36 @@ func TestMeter2Label(t *testing.T) {
 	require.NoError(t, os.WriteFile(p, []byte("[site]\nmeter2_label = \" \"\n"), 0o600))
 	_, err = config.Load(p)
 	assert.Error(t, err, "a blank label in the file")
+}
+
+// TestSocEstimateMode (owner, 2026-11-29): what the SoC estimate makes
+// of the battery's own figure — follow it (the default, what the cloud
+// shows), ease to it, or trust it only at full. It changes only what is
+// shown: an expert may set it. From the config file ([battery]
+// soc_estimate) or the UI.
+func TestSocEstimateMode(t *testing.T) {
+	st, cfg := setup(t, "")
+	s, err := New(st, cfg, clock)
+	require.NoError(t, err)
+	assert.Equal(t, socest.Follow, s.Get().SocEstimate, "follow by default")
+	assert.Equal(t, SourceDefault, s.Sources()[KeySocEstimate])
+	assert.True(t, Expert(KeySocEstimate), "an expert may set it")
+	for _, bad := range []string{"", "cloud", "Full"} {
+		require.Error(t, s.Set(KeySocEstimate, bad, "expert"), "%q", bad)
+	}
+	for _, m := range []socest.Mode{socest.Ease, socest.Full, socest.Follow} {
+		require.NoError(t, s.Set(KeySocEstimate, string(m), "expert"))
+		assert.Equal(t, m, s.Get().SocEstimate)
+	}
+
+	st2, cfg2 := setup(t, "[battery]\nsoc_estimate = \"full\"\n")
+	s2, err := New(st2, cfg2, clock)
+	require.NoError(t, err)
+	assert.Equal(t, socest.Full, s2.Get().SocEstimate)
+	assert.Equal(t, SourceFile, s2.Sources()[KeySocEstimate])
+
+	p := filepath.Join(t.TempDir(), "c.toml")
+	require.NoError(t, os.WriteFile(p, []byte("[battery]\nsoc_estimate = \"cloud\"\n"), 0o600))
+	_, err = config.Load(p)
+	assert.Error(t, err, "an unknown mode in the file")
 }

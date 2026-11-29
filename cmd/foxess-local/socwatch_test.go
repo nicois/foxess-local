@@ -11,6 +11,7 @@ import (
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/notify"
+	"foxesslocal/internal/settings"
 	"foxesslocal/internal/socalert"
 	"foxesslocal/internal/socest"
 	"foxesslocal/internal/store"
@@ -231,5 +232,47 @@ func TestSocWatchForceChargeAhead(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	if got := forcedFall(t, st, false, true); len(got) != 0 {
 		t.Fatalf("a force charge ahead: %+v", got)
+	}
+}
+
+// TestSocWatchMode (owner, 2026-11-29): the battery.soc_estimate setting
+// applies from the next reading — in full a snapshot's correction below
+// 100 % does not move the estimate — and at start the estimate
+// continues from the last one stored, when recent.
+func TestSocWatchMode(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	set, _, err := buildSettings(st, &config.Config{Battery: config.Battery{CapacityWh: 41930}}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Set(settings.KeySocEstimate, "full", "test"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	// the previous run's last estimate, a minute ago
+	st.RecordTelemetry("c0", now.Add(-time.Minute), frame.Tele{Soc: 50})
+	st.RecordSocEstimate("c0", now.Add(-time.Minute), 6340)
+	st.Flush()
+
+	h := &handle{bus: api.NewBus(), set: set, st: st}
+	h.restoreSocSeed(now)
+	h.anchorSoc(now.Add(-time.Second), 500) // the battery says 50.0
+	if est := h.socSample("c1", now, frame.Tele{Soc: 50}); est == nil || *est != 63.4 {
+		t.Fatalf("restarted estimate %v, want the stored 63.40", est)
+	}
+	h.anchorSoc(now.Add(2*time.Second), 520)
+	if est := h.socSample("c1", now.Add(5*time.Second), frame.Tele{Soc: 50}); est == nil || *est != 63.4 {
+		t.Fatalf("full moved with a snapshot: %v", est)
+	}
+	if err := set.Set(settings.KeySocEstimate, "follow", "test"); err != nil {
+		t.Fatal(err)
+	}
+	h.anchorSoc(now.Add(7*time.Second), 520)
+	if est := h.socSample("c1", now.Add(10*time.Second), frame.Tele{Soc: 50}); est == nil || *est != 52 {
+		t.Fatalf("follow after the change: %v, want 52.00", est)
 	}
 }

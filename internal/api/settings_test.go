@@ -12,6 +12,7 @@ import (
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/policy"
 	"foxesslocal/internal/settings"
+	"foxesslocal/internal/socest"
 )
 
 const (
@@ -332,5 +333,33 @@ func TestQuirksEndpoint(t *testing.T) {
 	}
 	if q := get(); !q.Enabled || q.Source != "ui" {
 		t.Fatalf("after PUT: %+v", q)
+	}
+}
+
+// TestSettingsSocEstimate (owner, 2026-11-29): battery.soc_estimate —
+// what the SoC estimate makes of the battery's own figure — is shown
+// (follow by default) and an expert sets it to follow, ease or full.
+func TestSettingsSocEstimate(t *testing.T) {
+	h := newHarness(t)
+	set := withSettings(t, h)
+	var b settingsBody
+	decode(t, h.do(t, httpGet, pathSettings, RoleReadOnly, nil), &b)
+	if v, src := b.find(settings.KeySocEstimate); v != "follow" || src != string(settings.SourceDefault) {
+		t.Fatalf("soc_estimate: %v %s", v, src)
+	}
+	if rr := h.do(t, httpPut, pathSettings, RoleExpert, map[string]any{settings.KeySocEstimate: socest.Full}); rr.Code != http.StatusOK {
+		t.Fatalf("expert PUT: %d %s", rr.Code, rr.Body.String())
+	}
+	if m := set.Get().SocEstimate; m != socest.Full {
+		t.Fatalf("not applied: %q", m)
+	}
+	for _, bad := range []any{"cloud", 1, true} {
+		if rr := h.do(t, httpPut, pathSettings, RoleExpert, map[string]any{settings.KeySocEstimate: bad}); rr.Code != http.StatusBadRequest ||
+			!strings.Contains(rr.Body.String(), settings.KeySocEstimate) {
+			t.Errorf("%v: %d %s", bad, rr.Code, rr.Body.String())
+		}
+	}
+	if rr := h.do(t, httpPut, pathSettings, RoleStandard, map[string]any{settings.KeySocEstimate: "ease"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("standard: %d", rr.Code)
 	}
 }

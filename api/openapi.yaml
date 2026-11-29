@@ -1129,6 +1129,18 @@ paths:
           `battery-forecast-low` when a line fitted to the last window of
           readings says, with confidence 1 − p, that it will be there
           within the horizon).
+        - `battery.soc_estimate` (default `follow`): what the SoC
+          estimate (`Battery.soc_estimate_pct`) makes of the battery's
+          own SoC, which arrives in its ~5-minute snapshot and which the
+          battery now and then corrects by several percent at once (by
+          13 % when a forced charge or discharge stops, seen 2026-11-28).
+          `follow` takes each snapshot's figure at once (what the cloud
+          shows); `ease` glides to it (two thirds of the way in 10
+          minutes); `full` counts the energy in and out from the
+          battery's first figure and takes its figure again only when it
+          reports 100 % — it continues across a restart from the last
+          stored estimate when that is at most 10 minutes old. Applies
+          from the next reading.
 
         `site.time_zone` (installer): the site's IANA zone (e.g.
         `Australia/Melbourne`), the zone of the inverter's clock and
@@ -1159,6 +1171,7 @@ paths:
               type: object
               properties:
                 battery.capacity_wh: { type: [integer, 'null'], minimum: 1, maximum: 200000 }
+                battery.soc_estimate: { type: [string, 'null'], enum: [follow, ease, full, null], description: "Expert. What the SoC estimate makes of the battery's own SoC." }
                 access.public_read_only: { type: [boolean, 'null'] }
                 access.public_all_pages: { type: [boolean, 'null'] }
                 notify.webhook_url: { type: [string, 'null'], maxLength: 2048 }
@@ -2420,7 +2433,7 @@ components:
           type: [number, 'null']
           minimum: 0
           maximum: 100
-          description: The SoC between the inverter's whole-percent readings, two decimals — the battery power integrated since the last reading, held within [soc_pct − 0.5, soc_pct + 0.494] (D-028), scaled by the measured energy per percent once known (measured_capacity). Null while the capacity is not set, and before the first reading of the current soc_pct.
+          description: The SoC between the inverter's whole-percent readings, two decimals — the battery power integrated since the last reading (D-028). Where the battery sends its own SoC (the ~5-minute snapshot) the setting battery.soc_estimate says what the estimate makes of it (follow, ease, full); without one the estimate stays within 1 % of soc_pct, scaled by the measured energy per percent once known (measured_capacity). Null while the capacity is not set.
         measured_capacity:
           oneOf:
             - $ref: '#/components/schemas/MeasuredCapacity'

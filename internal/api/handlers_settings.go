@@ -28,7 +28,7 @@ type SettingsAdmin interface {
 // settingsOrder is the response order (and the keys PUT accepts, except
 // forward mode, which has its own endpoint).
 var settingsOrder = []string{
-	settings.KeyCapacityWh, settings.KeyPublicReadOnly, settings.KeyPublicAllPages, settings.KeyForwardMode,
+	settings.KeyCapacityWh, settings.KeySocEstimate, settings.KeyPublicReadOnly, settings.KeyPublicAllPages, settings.KeyForwardMode,
 	settings.KeyNotifyWebhook, settings.KeyNotifyNtfy,
 	settings.KeyWriteDelay,
 	settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
@@ -99,6 +99,7 @@ func (s *Server) settingsBody(a SettingsAdmin, tk Token) settingsView {
 	installer := roleLevel[tk.Role] >= roleLevel[RoleInstaller]
 	vals := map[string]any{
 		settings.KeyCapacityWh:       capWh,
+		settings.KeySocEstimate:      string(v.SocEstimate),
 		settings.KeyPublicReadOnly:   v.PublicReadOnly,
 		settings.KeyPublicAllPages:   v.PublicAllPages,
 		settings.KeyForwardMode:      string(v.ForwardMode),
@@ -257,8 +258,8 @@ func settingValue(key string, raw json.RawMessage) (string, error) {
 		return v, nil
 	case settings.KeySiteTimeZone:
 		return zoneValue(raw)
-	case settings.KeyMeter2Label:
-		return labelValue(raw)
+	case settings.KeyMeter2Label, settings.KeySocEstimate:
+		return stringValue(key, raw)
 	default: // the booleans
 		var b bool
 		if err := json.Unmarshal(raw, &b); err != nil {
@@ -280,17 +281,24 @@ func urlValue(raw json.RawMessage) (string, error) {
 	return u, nil
 }
 
-// labelValue is a site.meter2_label value: a preset or the installer's
-// own words.
-func labelValue(raw json.RawMessage) (string, error) {
-	var l string
-	if err := json.Unmarshal(raw, &l); err != nil {
-		return "", errors.New("must be ac_solar, generator or a label of up to 32 characters, or null")
+// stringWant is what a string setting must be, for a value that is not
+// a string.
+var stringWant = map[string]string{
+	settings.KeyMeter2Label: "must be ac_solar, generator or a label of up to 32 characters, or null",
+	settings.KeySocEstimate: "must be follow, ease or full, or null",
+}
+
+// stringValue is a string setting's value: site.meter2_label (a preset
+// or the installer's own words) or battery.soc_estimate (a mode).
+func stringValue(key string, raw json.RawMessage) (string, error) {
+	var v string
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", errors.New(stringWant[key])
 	}
-	if err := settings.Check(settings.KeyMeter2Label, l); err != nil {
+	if err := settings.Check(key, v); err != nil {
 		return "", err
 	}
-	return l, nil
+	return v, nil
 }
 
 // zoneValue is a site.time_zone value: an IANA zone name.

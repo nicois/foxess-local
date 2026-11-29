@@ -546,3 +546,28 @@ func TestPresent(t *testing.T) {
 		t.Fatalf("empty store: %+v", p)
 	}
 }
+
+// TestLastSocEstimate (owner, 2026-11-29): the newest stored SoC
+// estimate since a time — what the "full" mode continues from after a
+// restart; none when the newest is older, or when no sample has one.
+func TestLastSocEstimate(t *testing.T) {
+	s := newTestStore(t)
+	b := testBase
+	if _, _, ok, err := s.LastSocEstimate(b.Add(-time.Hour)); ok || err != nil {
+		t.Fatalf("empty store: %v %v", ok, err)
+	}
+	for i, est := range []int{6340, 6338} {
+		ts := b.Add(time.Duration(i) * 5 * time.Second)
+		s.RecordTelemetry(testConnID, ts, frame.Tele{Soc: 50})
+		s.RecordSocEstimate(testConnID, ts, est)
+	}
+	s.RecordTelemetry(testConnID, b.Add(10*time.Second), frame.Tele{Soc: 50}) // no estimate
+	s.Flush()
+	at, centi, ok, err := s.LastSocEstimate(b.Add(-time.Minute))
+	if err != nil || !ok || centi != 6338 || !at.Equal(b.Add(5*time.Second)) {
+		t.Fatalf("last: %v %d %v %v", at, centi, ok, err)
+	}
+	if _, _, ok, _ := s.LastSocEstimate(b.Add(time.Minute)); ok {
+		t.Fatal("an estimate older than since")
+	}
+}

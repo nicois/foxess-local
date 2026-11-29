@@ -21,11 +21,13 @@ import (
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/policy"
 	"foxesslocal/internal/siteclock"
+	"foxesslocal/internal/socest"
 )
 
 // The setting keys (the config file's names for the same values).
 const (
 	KeyCapacityWh     = "battery.capacity_wh"
+	KeySocEstimate    = "battery.soc_estimate"
 	KeyPublicReadOnly = "access.public_read_only"
 	KeyPublicAllPages = "access.public_all_pages"
 	KeyForwardMode    = "forward.mode"
@@ -91,8 +93,8 @@ const maxIntervalH = 720
 // Expert reports whether a setting is an expert-level tuning knob (an
 // expert may change it; the other settings need an installer).
 func Expert(key string) bool {
-	if _, ok := quirks.FromKey(key); ok {
-		return true // a quirk changes only how values are shown
+	if _, ok := quirks.FromKey(key); ok || key == KeySocEstimate {
+		return true // a quirk or the estimate's mode changes only how values are shown
 	}
 	return numeric[key].expert
 }
@@ -126,6 +128,9 @@ type Values struct {
 	// Meter2Label is what the second CT measures (config.Meter2ACSolar,
 	// config.Meter2Generator, or the installer's own words).
 	Meter2Label string
+	// SocEstimate is what the SoC estimate makes of the battery's own
+	// figure.
+	SocEstimate socest.Mode
 	// Quirks are the known inverter quirks, on or off, by id.
 	Quirks map[string]bool
 }
@@ -175,6 +180,7 @@ func New(st Store, cfg *config.Config, clock func() time.Time) (*Settings, error
 		st: st, clock: clock,
 		file: map[string]string{
 			KeyCapacityWh:       strconv.Itoa(cfg.Battery.CapacityWh),
+			KeySocEstimate:      cfg.Battery.SocEstimate,
 			KeyPublicReadOnly:   strconv.FormatBool(cfg.Access.PublicReadOnly),
 			KeyPublicAllPages:   strconv.FormatBool(cfg.Access.PublicAllPages),
 			KeyForwardMode:      string(cfg.Forward.Mode),
@@ -380,6 +386,10 @@ func (s *Settings) recomputeLocked() {
 	if z := get(KeySiteTimeZone); z != "" {
 		s.val.SiteZone, _ = siteclock.Zone(z)
 	}
+	s.val.SocEstimate = socest.Follow
+	if m, ok := socest.ParseMode(get(KeySocEstimate)); ok {
+		s.val.SocEstimate = m
+	}
 	s.val.Meter2Label = get(KeyMeter2Label)
 	if s.val.Meter2Label == "" {
 		s.val.Meter2Label = Meter2ACSolar
@@ -439,6 +449,10 @@ func validate(key, value string) error {
 		return validateSite(key, value)
 	case KeyForwardMode:
 		return validateForwardMode(key, value)
+	case KeySocEstimate:
+		if _, ok := socest.ParseMode(value); !ok {
+			return fmt.Errorf("settings: %s must be follow, ease or full, got %q", key, value)
+		}
 	default:
 		r, ok := numeric[key]
 		if !ok {
