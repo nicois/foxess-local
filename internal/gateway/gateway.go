@@ -313,7 +313,7 @@ func (g *Gateway) startLocked(rt *rtCommand) error {
 	var frs []frame.Frame // opening (read) frames only — bursted
 	switch rt.cmd.Kind {
 	case KindSchedule:
-		rt.reads = scheduleReads()
+		rt.reads = scheduleReads(rt.cmd)
 		frs = readFrames(rt.cmd, g.envFn)
 	case KindRead:
 		p := rt.cmd.Params
@@ -492,6 +492,7 @@ func scheduleParamKeys() map[Param]bool {
 		for _, f := range SlotFields {
 			keys[SlotParam(k+1, f)] = true
 		}
+		keys[SlotParam(k+1, SlotExportLimit)] = true
 	}
 	return keys
 }
@@ -586,6 +587,13 @@ func validateSchedule(c Command) error {
 	}
 	if err := rangeInt("enabled", c.Params[ParamEnabled], 0, 1); err != nil {
 		return err
+	}
+	for k := range slotCount {
+		if v, ok := c.Params[SlotParam(k+1, SlotExportLimit)]; ok {
+			if err := rangeInt(fmt.Sprintf("%d_export", k+1), v, 0, groupLimitMax); err != nil {
+				return err
+			}
+		}
 	}
 	slots := parseSlots(c)
 	var wins []window

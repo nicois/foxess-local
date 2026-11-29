@@ -53,7 +53,7 @@ func TestScheduleKeepsHeldModeNine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keeping a held mode-9 group: %v", err)
 	}
-	table := pdu(t, frs[len(scheduleReads())+1].Raw) // 48000, then 48010
+	table := pdu(t, frs[len(scheduleReads(c))+1].Raw) // 48000, then 48010
 	if got := int(table[pduDataOff+2*(slotRegs+slotWorkMode)])<<8 | int(table[pduDataOff+2*(slotRegs+slotWorkMode)+1]); got != wmVPPDischarge {
 		t.Fatalf("48010 group 2 work mode written %d, want 9", got)
 	}

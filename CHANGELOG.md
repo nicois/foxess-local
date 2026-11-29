@@ -22,6 +22,15 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- A schedule window can have its own export limit, in any work mode,
+  self-use included (Schedule → a window → Export limit; the API's
+  `export_limit_w`). VPPs such as Amber use it to stop exports while
+  feed-in prices are negative, without changing the inverter's export
+  limit. An automation's override can now be a self-use window with an
+  export limit (`mode: self-use`, `export_limit_w`). The limit goes back
+  to none when the override ends. Not yet confirmed on a KH10: test it
+  at midday before relying on it.
+
 - A choice of what the battery's state of charge shows (System → Site,
   expert; `battery.soc_estimate`, also `[battery] soc_estimate` in the
   config file). The battery sends its own figure about every 5 minutes,

@@ -2664,11 +2664,15 @@ components:
         message: {type: string}
     ScheduleOverrideRequest:
       type: object
-      required: [mode, until, fd_soc_pct, fd_pwr_w]
+      required: [mode, until]
+      description: >-
+        A force window needs fd_soc_pct and fd_pwr_w; a self-use window
+        needs export_limit_w (its purpose: no export while feed-in prices
+        are negative, without changing the inverter's own export limit).
       properties:
         mode:
           type: string
-          enum: [force-discharge, force-charge]
+          enum: [force-discharge, force-charge, self-use]
         until:
           type: string
           format: date-time
@@ -2687,7 +2691,16 @@ components:
           type: integer
           minimum: 0
           maximum: 10500
-          description: The force window's power (W).
+          description: The force window's power (W). Force modes only (required there).
+        export_limit_w:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: >-
+            The window's own export limit, W (its group's parameter block;
+            100000 = no limit). Required for self-use; a force window has
+            none unless given. The group's limit goes back to none when the
+            override ends.
     ScheduleOverride:
       type: object
       required: [active]
@@ -2696,7 +2709,7 @@ components:
           type: boolean
         mode:
           type: string
-          enum: [force-discharge, force-charge]
+          enum: [force-discharge, force-charge, self-use]
         holder:
           type: string
           description: The name of the token that holds it.
@@ -2729,6 +2742,9 @@ components:
           type: integer
         fd_pwr_w:
           type: integer
+        export_limit_w:
+          type: integer
+          description: The window's export limit, W (100000 = no limit).
     Schedule:
       type: object
       required: [enabled, groups]
@@ -2813,9 +2829,16 @@ components:
             is the app's "no limit". Absent until read. PUT /schedule keeps it.
         export_limit_w:
           type: integer
-          readOnly: true
+          minimum: 0
+          maximum: 100000
           description: >-
-            GET only: the group's grid export limit, W (as import_limit_w).
+            The window's own grid export limit, W, from its parameter block
+            (as import_limit_w; 100000 = no limit), separate from the
+            inverter's export limit. Any work mode, self-use included: a
+            VPP sets 0 on a self-use window to stop exports while feed-in
+            prices are negative. PUT /schedule sets it; absent keeps what
+            the inverter holds. The KH10 honouring it in self-use is not
+            yet confirmed (profile §8).
         pv:
           type: boolean
           readOnly: true

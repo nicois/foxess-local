@@ -28,6 +28,15 @@ const (
 	regExportLim = 41023 // 0xA03F: export limit W (×2 registers)
 	regMeterComp = 41029 // 0xA045: meter compensation int16 W
 
+	// Group parameter blocks (profile §5): group k's at 57000 + 50·(k−1);
+	// r3:r4 the window's export limit, U32 W, high word first.
+	groupParamBase   = 57000
+	groupParamStride = 50
+	groupParamRegs   = 50
+	groupExportHi    = 3
+	groupExportLo    = 4
+	groupLimitMax    = 100000 // the cloud's "no limit"
+
 	regModeEn     = 48000 // 0xBB80 ×10: r0 = mode-scheduler master flag
 	regSlotTable  = 48010 // 0xBB8A ×80: eight time groups of 10 registers
 	regMirrorBase = 48090 // first mirror ×80 block
@@ -110,6 +119,7 @@ func s2cDevice(pdu []byte) [4]byte {
 const (
 	byteMask  = 0xFF
 	byteShift = 8
+	wordShift = 16 // a U32's high word
 )
 
 // u16BE encodes v big-endian at p[off:off+2]. Callers pass validated
@@ -191,16 +201,25 @@ type (
 )
 
 // scheduleReads is the read phase of the config read-modify-write push
-// (profile §5: 48000×10, 48010×80, the eleven mirror ×80 blocks — the
-// 53400/53100/41007/×50 blocks the cloud also reads are never
+// (profile §5: 48000×10, 48010×80, the eleven mirror ×80 blocks, then
+// the parameter block of each group whose export limit c sets — the
+// 53400/53100/41007 blocks the cloud also reads are never
 // schedule-written, so they are not read here).
-func scheduleReads() []readReq {
+func scheduleReads(c Command) []readReq {
 	out := []readReq{{regModeEn, blockModeEn}, {regSlotTable, blockSlotCnt}}
 	for _, b := range mirrorBlocks() {
 		out = append(out, readReq{b, blockSlotCnt})
 	}
+	for k := range slotCount {
+		if _, ok := c.Params[SlotParam(k+1, SlotExportLimit)]; ok {
+			out = append(out, readReq{groupParamAddr(k), groupParamRegs})
+		}
+	}
 	return out
 }
+
+// groupParamAddr is the parameter block of group k+1 (k 0-based).
+func groupParamAddr(k int) int { return groupParamBase + groupParamStride*k }
 
 // readFrames builds the fn03 read requests (schedule only).
 func readFrames(c Command, envFn byte) []frame.Frame {
@@ -208,7 +227,7 @@ func readFrames(c Command, envFn byte) []frame.Frame {
 		return nil
 	}
 	var out []frame.Frame
-	for _, r := range scheduleReads() {
+	for _, r := range scheduleReads(c) {
 		out = append(out, modbusFrame(envFn, fn03PDU(r.addr, r.cnt)))
 	}
 	return out
@@ -312,7 +331,43 @@ func scheduleWriteFrames(c Command, current []RegisterValue, envFn byte) ([]fram
 		}
 		push(base, mb)
 	}
+
+	// parameter blocks: the export limit set, everything else as read
+	for k := range slots {
+		v, ok := c.Params[SlotParam(k+1, SlotExportLimit)]
+		if !ok {
+			continue
+		}
+		pb, err := exportBlock(k, v, cur)
+		if err != nil {
+			return nil, nil, err
+		}
+		if pb != nil {
+			push(groupParamAddr(k), pb)
+		}
+	}
 	return frs, wrs, nil
+}
+
+// exportBlock builds group k+1's parameter block write with export limit
+// v at r3:r4 and every other register as read (r49 too: the inverter
+// keeps it — profile §5). nil when the block already holds v.
+func exportBlock(k, v int, cur map[uint16]uint16) ([]uint16, error) {
+	base := groupParamAddr(k)
+	if err := requireBlock(cur, base, groupParamRegs, fmt.Sprintf("%d", base)); err != nil {
+		return nil, err
+	}
+	block := make([]uint16, groupParamRegs)
+	for i := range block {
+		block[i] = cur[regAddr(base+i)]
+	}
+	//nolint:gosec // G115: v validated 0..100000, fits a U32.
+	hi, lo := uint16(v>>wordShift), uint16(v)
+	if block[groupExportHi] == hi && block[groupExportLo] == lo {
+		return nil, nil
+	}
+	block[groupExportHi], block[groupExportLo] = hi, lo
+	return block, nil
 }
 
 // unusedSlot is how the cloud writes an unused group (the 48010 reads of

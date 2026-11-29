@@ -66,6 +66,12 @@ var (
 	SlotFdPwr    = SlotField{"fdpwr"}
 )
 
+// SlotExportLimit is a group's export limit, W (0..100000; 100000 = no
+// limit): r3:r4 of its parameter block (57000 + 50·(k−1)), not of the
+// 48010 table, so it is not among SlotFields. Optional: absent keeps
+// what the inverter holds.
+var SlotExportLimit = SlotField{"export"}
+
 // SlotFields are every slot field, in wire order.
 var SlotFields = []SlotField{SlotEnabled, SlotStart, SlotEnd, SlotWorkMode, SlotMaxSoc, SlotMinSoc, SlotFdSoc, SlotFdPwr}
 

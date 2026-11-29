@@ -51,20 +51,22 @@ const (
 
 // schedOverride is the active override as stored (overrideKey).
 type schedOverride struct {
-	Holder   string    `json:"holder"`      // the token name
-	HolderID string    `json:"holder_id"`   // the token id
-	Role     Role      `json:"holder_role"` // the token's role
-	Mode     string    `json:"mode"`        // force-charge | force-discharge
-	FdSocPct int       `json:"fd_soc_pct"`
-	FdPwrW   int       `json:"fd_pwr_w"`
-	Group    int       `json:"group"` // the schedule group it holds (1..8)
-	Day      string    `json:"day"`   // the inverter's date of the window (YYYY-MM-DD)
-	Start    string    `json:"start"` // the window, inverter time (HH:MM)
-	End      string    `json:"end"`
-	Until    time.Time `json:"until"`     // when it ends (the window's end)
-	Asked    time.Time `json:"requested"` // the until the holder asked for
-	Since    time.Time `json:"since"`     // when it started
-	Written  time.Time `json:"written"`   // the last write of the group
+	Holder   string `json:"holder"`      // the token name
+	HolderID string `json:"holder_id"`   // the token id
+	Role     Role   `json:"holder_role"` // the token's role
+	Mode     string `json:"mode"`        // force-charge | force-discharge | self-use
+	FdSocPct int    `json:"fd_soc_pct"`
+	FdPwrW   int    `json:"fd_pwr_w"`
+	// ExportLimitW is the window's export limit (exportLimitNone: none).
+	ExportLimitW *int      `json:"export_limit_w,omitempty"`
+	Group        int       `json:"group"` // the schedule group it holds (1..8)
+	Day          string    `json:"day"`   // the inverter's date of the window (YYYY-MM-DD)
+	Start        string    `json:"start"` // the window, inverter time (HH:MM)
+	End          string    `json:"end"`
+	Until        time.Time `json:"until"`     // when it ends (the window's end)
+	Asked        time.Time `json:"requested"` // the until the holder asked for
+	Since        time.Time `json:"since"`     // when it started
+	Written      time.Time `json:"written"`   // the last write of the group
 }
 
 // ScheduleOverride is the spec's ScheduleOverride (GET/PUT /schedule/override, /state).
@@ -80,6 +82,7 @@ type ScheduleOverride struct {
 	Since          *time.Time `json:"since,omitempty"`
 	FdSocPct       int        `json:"fd_soc_pct,omitempty"`
 	FdPwrW         int        `json:"fd_pwr_w,omitempty"`
+	ExportLimitW   *int       `json:"export_limit_w,omitempty"`
 }
 
 // view is the spec's form of a stored override.
@@ -91,7 +94,7 @@ func (o *schedOverride) view() ScheduleOverride {
 	return ScheduleOverride{
 		Active: true, Mode: o.Mode, Holder: o.Holder, Group: o.Group,
 		Start: o.Start, End: o.End, Until: &until, RequestedUntil: &asked, Since: &since,
-		FdSocPct: o.FdSocPct, FdPwrW: o.FdPwrW,
+		FdSocPct: o.FdSocPct, FdPwrW: o.FdPwrW, ExportLimitW: o.ExportLimitW,
 	}
 }
 
@@ -101,12 +104,16 @@ type overrideRequest struct {
 	Until    time.Time `json:"until"`
 	FdSocPct *int      `json:"fd_soc_pct"`
 	FdPwrW   *int      `json:"fd_pwr_w"`
+	// ExportLimitW is the window's export limit: required for self-use
+	// (its purpose: no export while feed-in prices are negative), else
+	// none unless given.
+	ExportLimitW *int `json:"export_limit_w"`
 }
 
 // validate checks the body against now (the host's time).
 func (r overrideRequest) validate(now time.Time) *problem {
-	if r.Mode != workModeForceDischarge && r.Mode != workModeForceCharge {
-		return badFieldPtr("mode", "must be force-discharge or force-charge")
+	if r.Mode != workModeForceDischarge && r.Mode != workModeForceCharge && r.Mode != workModeSelfUse {
+		return badFieldPtr("mode", "must be force-discharge, force-charge or self-use")
 	}
 	switch {
 	case r.Until.IsZero():
@@ -116,6 +123,28 @@ func (r overrideRequest) validate(now time.Time) *problem {
 	case r.Until.After(now.Add(overrideMaxLen)):
 		return badFieldPtr("until", "must be at most 12 hours ahead")
 	}
+	if p := r.validateExport(); p != nil {
+		return p
+	}
+	if r.Mode == workModeSelfUse {
+		return nil // no cut-off or power: it is not a force window
+	}
+	return r.validateForce()
+}
+
+// validateExport checks the export limit (required for self-use).
+func (r overrideRequest) validateExport() *problem {
+	if r.ExportLimitW == nil && r.Mode == workModeSelfUse {
+		return badFieldPtr("export_limit_w", "required for a self-use override")
+	}
+	if r.ExportLimitW != nil && (*r.ExportLimitW < 0 || *r.ExportLimitW > exportLimitNone) {
+		return badFieldPtr("export_limit_w", "must be in 0..100000 (100000: no limit)")
+	}
+	return nil
+}
+
+// validateForce checks a force window's cut-off SoC and power.
+func (r overrideRequest) validateForce() *problem {
 	if r.FdSocPct == nil {
 		return badFieldPtr("fd_soc_pct", "required")
 	}
@@ -293,11 +322,14 @@ func tableRequest(sched Schedule) scheduleRequest {
 }
 
 // clearedGroup is a group as an unused one (what validateSchedule
-// writes for a disabled group).
+// writes for a disabled group), its export limit back to none: an
+// override's group always carries one.
 func clearedGroup(k int) scheduleGroupReq {
+	none := exportLimitNone
 	return scheduleGroupReq{
 		Index: k, Start: hhmmZero, End: hhmmZero, WorkMode: workModeSelfUse,
 		MaxSocPct: socMaxPct, MinSocOnGridPct: slotSocMinPct, FdSocPct: slotSocMinPct,
+		ExportLimitW: &none,
 	}
 }
 
@@ -427,7 +459,7 @@ func (s *Server) applyOverride(ctx context.Context, tk Token, cur *schedOverride
 	until := now.Add(dayStart.Add(time.Duration(plan.end) * time.Minute).Sub(wall)).Truncate(time.Second)
 	next := &schedOverride{
 		Holder: tk.Name, HolderID: tk.ID, Role: tk.Role,
-		Mode: req.Mode, FdSocPct: g.FdSocPct, FdPwrW: g.FdPwrW,
+		Mode: req.Mode, FdSocPct: g.FdSocPct, FdPwrW: g.FdPwrW, ExportLimitW: g.ExportLimitW,
 		Group: plan.group, Day: wall.Format(time.DateOnly), Start: g.Start, End: g.End,
 		Until: until.UTC(), Asked: req.Until.UTC(), Since: now.UTC(), Written: now,
 	}
@@ -435,13 +467,13 @@ func (s *Server) applyOverride(ctx context.Context, tk Token, cur *schedOverride
 	if renewal {
 		next.Since = cur.Since
 	}
-	summary := fmt.Sprintf("override %s %s–%s in group %d (cut-off %d%%, %dW)", g.WorkMode, g.Start, g.End, g.Index, g.FdSocPct, g.FdPwrW)
+	summary := fmt.Sprintf("override %s %s–%s in group %d (%s)", g.WorkMode, g.Start, g.End, g.Index, overrideTerms(req.Mode, g))
 	if resp := s.commitOverride(ctx, tk, cur, next, table, summary); resp.status != http.StatusOK {
 		return nil, resp
 	}
 	if !renewal {
 		s.bus.PublishSystem(SystemEvent{Type: SystemScheduleOverrideStarted, Detail: fmt.Sprintf(
-			"%s started a %s at %d W until %s (inverter time), cut-off %d %%", tk.Name, req.Mode, g.FdPwrW, g.End, g.FdSocPct)})
+			"%s started a %s until %s (inverter time), %s", tk.Name, req.Mode, g.End, overrideTerms(req.Mode, g))})
 	}
 	return next, commandResponse{status: http.StatusOK}
 }
@@ -512,16 +544,45 @@ func askedEnd(wall time.Time, ahead time.Duration) int {
 }
 
 // overrideGroup is the override's schedule group (max SoC and min SoC on
-// grid from the group it runs inside; else 100 / 10).
+// grid from the group it runs inside; else 100 / 10). Its export limit is
+// the asked one, else none: the group's parameter block may still hold
+// an earlier window's.
 func overrideGroup(plan overridePlan, req overrideRequest, lo int) scheduleGroupReq {
 	maxSoc, minSoc := socMaxPct, slotSocMinPct
 	if plan.base.Enabled {
 		maxSoc, minSoc = plan.base.MaxSocPct, plan.base.MinSocOnGridPct
 	}
+	exp := exportLimitNone
+	if req.ExportLimitW != nil {
+		exp = *req.ExportLimitW
+	}
+	fdSoc, fdPwr := slotSocMinPct, 0 // self-use: the unused-group shape
+	if req.FdSocPct != nil {
+		fdSoc = *req.FdSocPct
+	}
+	if req.FdPwrW != nil {
+		fdPwr = *req.FdPwrW
+	}
 	return scheduleGroupReq{
 		Index: plan.group, Enabled: true, Start: hhmmOf(lo), End: hhmmOf(plan.end), WorkMode: req.Mode,
-		MaxSocPct: maxSoc, MinSocOnGridPct: minSoc, FdSocPct: *req.FdSocPct, FdPwrW: *req.FdPwrW,
+		MaxSocPct: maxSoc, MinSocOnGridPct: minSoc, FdSocPct: fdSoc, FdPwrW: fdPwr, ExportLimitW: &exp,
 	}
+}
+
+// overrideTerms describes an override's window for the audit and its
+// notice: a force window's power and cut-off, and any export limit.
+func overrideTerms(mode string, g scheduleGroupReq) string {
+	var parts []string
+	if mode != workModeSelfUse {
+		parts = append(parts, fmt.Sprintf("%d W, cut-off %d %%", g.FdPwrW, g.FdSocPct))
+	}
+	if g.ExportLimitW != nil && *g.ExportLimitW < exportLimitNone {
+		parts = append(parts, fmt.Sprintf("export limit %d W", *g.ExportLimitW))
+	}
+	if len(parts) == 0 {
+		return "no export limit"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // handleOverrideDelete is DELETE /schedule/override (spec clearScheduleOverride): the

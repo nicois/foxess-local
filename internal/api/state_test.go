@@ -321,6 +321,7 @@ type scheduleGroup struct {
 	MinSocOnGridPct int    `json:"min_soc_on_grid_pct"`
 	FdSocPct        int    `json:"fd_soc_pct"`
 	FdPwrW          int    `json:"fd_pwr_w"`
+	ExportLimitW    *int   `json:"export_limit_w,omitempty"`
 }
 
 // contains is a substring check (JSON shape assertions).

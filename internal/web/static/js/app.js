@@ -2375,7 +2375,6 @@ function schedDetail(g) {
   if (chg) items.push(g.fd_pwr_w > 0 ? tr("charges from the grid") : tr("no charging from the grid"));
   if (g.pv != null) items.push(chg ? (g.pv ? tr("charges from solar") : tr("no charging from solar")) : (g.pv ? tr("discharges with solar") : tr("solar not used")));
   if (g.import_limit_w != null) items.push(tr("grid import {w}", { w: fmtLimitW(g.import_limit_w) }));
-  if (g.export_limit_w != null) items.push(tr("export {w}", { w: fmtLimitW(g.export_limit_w) }));
   if (!items.length) return "";
   return `<p class="muted small g-detail">${items.map(esc).join(" · ")}<br><span>${esc(tr("Set in the FoxESS app; saving here keeps them."))}</span></p>`;
 }
@@ -2412,8 +2411,11 @@ function schedGroup(g, gap) {
   const dis = on ? "" : " disabled";
   const force = FORCE_MODES.includes(g.work_mode);
   const modes = g.work_mode === "vpp-discharge" ? [...SCHED_MODES, "vpp-discharge"] : SCHED_MODES;
+  // the window's own export limit (its parameter block, not the
+  // inverter's): empty is none; sent only when it changes (scheduleBody)
+  const limited = g.export_limit_w != null && g.export_limit_w < 99999;
   const summary = on
-    ? `${esc(SCHED_TEXT[g.work_mode] ?? g.work_mode)} · <span class="num">${esc(g.start)}–${esc(g.end)}</span>`
+    ? `${esc(SCHED_TEXT[g.work_mode] ?? g.work_mode)} · <span class="num">${esc(g.start)}–${esc(g.end)}</span>${limited ? ` · ${esc(tr("export {w}", { w: fmtLimitW(g.export_limit_w) }))}` : ""}`
     : `<span class="muted">${esc(gap ? tr("off · free for an override") : tr("off"))}</span>`;
   return `<div class="group k-${schedKind(g.work_mode)}${on ? " on" : ""}" data-group="${i}"${on || gap ? "" : " data-unused hidden"}>
     <input type="checkbox" switch name="g${i}-enabled" ${on ? "checked" : ""} aria-label="${esc(tr("Group {n} enabled", { n: i }))}">
@@ -2427,6 +2429,9 @@ function schedGroup(g, gap) {
       <div class="fields two">
         <label>${esc(tr("Max SoC from grid"))}<span class="unit-in"><input type="number" inputmode="numeric" min="10" max="100" name="g${i}-maxsoc" value="${g.max_soc_pct}"${dis}><span>%</span></span></label>
         <label>${esc(tr("Min SoC on grid"))}<span class="unit-in"><input type="number" inputmode="numeric" min="10" max="100" name="g${i}-minsoc" value="${g.min_soc_on_grid_pct}"${dis}><span>%</span></span></label>
+      </div>
+      <div class="fields two">
+        <label>${esc(tr("Export limit"))}<span class="unit-in"><input type="number" inputmode="numeric" min="0" max="100000" step="1" name="g${i}-exp" value="${limited ? g.export_limit_w : ""}" placeholder="${esc(tr("no limit"))}" data-held="${g.export_limit_w ?? ""}"${dis}><span>W</span></span></label>
       </div>
       <div class="fields two force"${force ? "" : " hidden"}>
         <label>${esc(tr("Target SoC"))}<span class="unit-in"><input type="number" inputmode="numeric" min="10" max="100" name="g${i}-fdsoc" value="${g.fd_soc_pct}"${dis}><span>%</span></span></label>
@@ -3807,6 +3812,15 @@ function scheduleBody(f) {
       const n = Number(el?.value);
       return Number.isFinite(n) ? Math.trunc(n) : 0;
     };
+    // the window's export limit: as typed; cleared → none (only when a
+    // limit is held); empty with none held → absent (the inverter keeps it)
+    let exportLimit;
+    const exp = q("exp");
+    if (enabled && exp) {
+      const held = exp.dataset.held === "" ? null : Number(exp.dataset.held);
+      if (exp.value.trim() !== "") exportLimit = iv(exp);
+      else if (held != null && held < 99999) exportLimit = 100000;
+    }
     groups.push({
       index: i,
       enabled,
@@ -3817,6 +3831,7 @@ function scheduleBody(f) {
       min_soc_on_grid_pct: enabled ? iv(q("minsoc")) : 0,
       fd_soc_pct: enabled ? iv(q("fdsoc")) : 0,
       fd_pwr_w: enabled ? iv(q("fdpwr")) : 0,
+      ...(exportLimit != null ? { export_limit_w: exportLimit } : {}),
     });
   }
   return { enabled: f.querySelector('[name="enabled"]')?.checked ?? false, groups };

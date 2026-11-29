@@ -29,7 +29,8 @@ power. foxess-local places and clears the window:
   (or beside) every group it meets. It takes the lowest free group below
   every group it lies inside. The owner's groups never move: each
   group's parameter block (57000 + 50·(k−1): import / export limit, PV)
-  belongs to its slot, and the API does not write those blocks. No free
+  belongs to its slot; the API writes only a window's export limit in
+  it (D-034). No free
   group in front is `409 override_no_group`; a scheduler that is off is
   `409 override_unavailable` (turning it on would start every group).
 - **Convention: keep group 1 disabled** (owner, 2026-11-21). A disabled
@@ -157,3 +158,42 @@ copy.
 **Traces**: `examples/aemo-spike::TestParseDispatchCSV` (a real report's
 rows, public data), `TestNEMWebLatest`, `TestDecide`,
 `TestTickStartsAndNotifies`, `TestNextTick`; metrics: D-031.
+
+### D-034: A window's own export limit, a self-use override included
+**Context** (owner, 2026-11-29): VPPs such as Amber stop a site
+exporting while feed-in prices are negative, when the battery and the
+house cannot absorb the solar, without changing the inverter's export
+limit: they set the export limit of a schedule window, a self-use one
+included. Each group's parameter block (57000 + 50·(k−1), profile §5)
+carries that limit at r3:r4 (U32 W, high word first; 100000 = none),
+apart from the inverter's own (41023). foxess-local showed it read-only.
+**Decision** (owner, 2026-11-29):
+- **Schedule.** `PUT /schedule` takes `export_limit_w` (0..100000) on
+  any group, any work mode; absent keeps what the inverter holds. The
+  gateway (C-003) reads the group's parameter block in the read phase
+  and writes it back with only r3:r4 changed, after the mirror blocks;
+  the rest as read, r49 included (the inverter keeps it). It skips the
+  block when it already holds the limit. Import limit and PV stay
+  read-only (the owner chose export only).
+- **Override.** `PUT /schedule/override` also takes `self-use`, which
+  needs `export_limit_w` and no cut-off or power (the group gets the
+  unused-group shape: fd SoC 10, power 0). A force override may give
+  one. An override's group always carries a limit: the asked one, else
+  none, so a group whose block still holds an earlier window's 0 W does
+  not pass it on; clearing the group puts it back to none.
+- **Evidence (C-008).** The encoding is the cloud's own (its writes of
+  57000–57250 on the verified KH10 profile, profile §5) and falls under
+  the `schedule` capability. That the inverter honours the limit in a
+  self-use window is not yet observed (every non-default export limit
+  seen was on a force-discharge group); the owner tests it at midday
+  (profile §8) before automations rely on it.
+- The Schedule page has an "Export limit" field on each window (empty:
+  none; cleared: back to none).
+**Rejected**: changing the inverter's export limit (41023) for the
+window: it is the site's legal limit (here 5 kW), and a foxess-local or
+sidecar that stops would leave it changed.
+**Traces**: `internal/gateway::TestValidateScheduleExportLimit`,
+`TestScheduleReadsGroupParams`, `TestScheduleWritesExportLimit`,
+`TestScheduleExportLimitHeldOrMissing`; `internal/api::TestPutScheduleExportLimit`,
+`TestPutScheduleExportLimitBounds`, `TestScheduleOverrideSelfUseExport`,
+`TestScheduleOverrideNoStaleLimit`, `TestScheduleOverrideSelfUseNeedsLimit`.

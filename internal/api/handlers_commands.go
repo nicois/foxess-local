@@ -435,7 +435,13 @@ type scheduleGroupReq struct {
 	MinSocOnGridPct int    `json:"min_soc_on_grid_pct"`
 	FdSocPct        int    `json:"fd_soc_pct"`
 	FdPwrW          int    `json:"fd_pwr_w"`
+	// ExportLimitW is the window's own export limit (its parameter
+	// block's r3:r4; 100000 = none). Absent keeps what the inverter holds.
+	ExportLimitW *int `json:"export_limit_w,omitempty"`
 }
+
+// exportLimitNone is a window's "no export limit" (the cloud's value).
+const exportLimitNone = 100000
 
 // checkHeldModes refuses a vpp-discharge group the stored table does
 // not hold on that group: foxess-local keeps Amber's mode 9 through an
@@ -545,6 +551,9 @@ func validateScheduleGroup(k int, g scheduleGroupReq) (map[gateway.Param]int, Sc
 	}
 	params := map[gateway.Param]int{}
 	out := ScheduleGroup{Index: k, Start: g.Start, End: g.End}
+	if p := exportParam(prefix, k, g.ExportLimitW, params, &out); p != nil {
+		return nil, ScheduleGroup{}, 0, 0, p
+	}
 	if !g.Enabled {
 		// An unused group is normalized: the wire carries a cleared
 		// slot, which the gateway writes in the cloud's unused-group
@@ -595,6 +604,21 @@ func validateScheduleGroup(k int, g scheduleGroupReq) (map[gateway.Param]int, Sc
 	out.FdSocPct = g.FdSocPct
 	out.FdPwrW = g.FdPwrW
 	return params, out, start, end, nil
+}
+
+// exportParam validates a group's export limit (nil: none asked) into
+// its gateway param and the read-back.
+func exportParam(prefix string, k int, exp *int, params map[gateway.Param]int, out *ScheduleGroup) *problem {
+	if exp == nil {
+		return nil
+	}
+	v := *exp
+	if v < 0 || v > exportLimitNone {
+		return badFieldPtr(prefix+".export_limit_w", "must be in 0..100000 (100000: no limit)")
+	}
+	params[gateway.SlotParam(k, gateway.SlotExportLimit)] = v
+	out.ExportLimitW = &v
+	return nil
 }
 
 // badFieldPtr is badField with a pointer (the validate helpers
