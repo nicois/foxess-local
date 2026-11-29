@@ -30,6 +30,9 @@ const (
 	snap61BMSSocValOff = 4    // value [4:6] LE: the BMS's SoC, 0.1 %
 	snap61BMSSocMax    = 1000 // 100.0 %
 	snap61CellTempTag  = 0x1874
+	snap61CountTag     = 0x1879
+	snap61CountInOff   = 0 // value [0:2] LE: lifetime charge in, the unit of 1907
+	snap61CountOutOff  = 4 // value [4:6] LE: lifetime charge out
 	snap61CellMaxOff   = 0 // value [0:2] LE s16: highest cell temp, 0.1 °C
 	snap61CellMinOff   = 2 // value [2:4] LE s16: lowest cell temp, 0.1 °C
 )
@@ -61,7 +64,12 @@ type Snap61 struct {
 	// derives the charge limit. Valid when HasCellTemps.
 	CellMinDeciC, CellMaxDeciC int
 	HasCellTemps               bool
-	Remainder                  []byte // unstructured padding: p[292:412] + p[520:626]
+	// ChargeIn / ChargeOut are the BMS's lifetime charge in and out (tag
+	// 0x1879 [0:2] / [4:6] LE; profile §4, decoded 2026-11-20), monotone
+	// u16 counters in the unit of EnergyUnits. Valid when HasCounters.
+	ChargeIn, ChargeOut uint16
+	HasCounters         bool
+	Remainder           []byte // unstructured padding: p[292:412] + p[520:626]
 }
 
 // ParseSnap61 decodes a 626 B snap61 payload (profile §4).
@@ -100,6 +108,11 @@ func ParseSnap61(p []byte) (Snap61, error) {
 		if _, soc := s.TLV[snap61SocTag]; soc && d <= snap61BMSSocMax && d/10 == s.SocPct {
 			s.BMSSocDeciPct, s.HasBMSSoc = d, true
 		}
+	}
+	if v, ok := s.TLV[snap61CountTag]; ok {
+		s.ChargeIn = binary.LittleEndian.Uint16(v[snap61CountInOff : snap61CountInOff+2])
+		s.ChargeOut = binary.LittleEndian.Uint16(v[snap61CountOutOff : snap61CountOutOff+2])
+		s.HasCounters = true
 	}
 	if v, ok := s.TLV[snap61EnergyTag]; ok {
 		s.EnergyUnits = binary.LittleEndian.Uint16(v[snap61EnergyValOff : snap61EnergyValOff+2])

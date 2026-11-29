@@ -8,6 +8,7 @@ import (
 	"github.com/nicois/prox/pkg/capture"
 
 	"foxesslocal/internal/frame"
+	"foxesslocal/internal/fullcharge"
 )
 
 // seedTeleRow inserts one raw telemetry row directly (test helper).
@@ -258,6 +259,7 @@ func TestRepairWrappedPV(t *testing.T) {
 	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE version >= 8`); err != nil {
 		t.Fatal(err)
 	}
+	undoV16(t, s)
 	undoV15Columns(t, s)
 	undoV14(t, s)
 	undoV13Columns(t, s)
@@ -569,5 +571,30 @@ func TestLastSocEstimate(t *testing.T) {
 	}
 	if _, _, ok, _ := s.LastSocEstimate(b.Add(time.Minute)); ok {
 		t.Fatal("an estimate older than since")
+	}
+}
+
+// TestFullCharges (owner, 2026-11-29; schema v16): each full charge the
+// battery reports is kept — written at once, never pruned — and read
+// back oldest first.
+func TestFullCharges(t *testing.T) {
+	s := newTestStore(t)
+	if got, err := s.FullCharges(); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %v %v", got, err)
+	}
+	a := fullcharge.Episode{
+		Start: testBase, End: testBase.Add(40 * time.Minute), Snapshots: 9,
+		RemainFirst: 985, RemainLast: 990, RemainMax: 992, ChargeIn: 9,
+	}
+	b := a
+	b.Start, b.End, b.ChargeIn = testBase.Add(24*time.Hour), testBase.Add(25*time.Hour), -1
+	for _, ep := range []fullcharge.Episode{b, a} {
+		if err := s.RecordFullCharge(ep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.FullCharges()
+	if err != nil || len(got) != 2 || got[0] != a || got[1] != b {
+		t.Fatalf("full charges\n got %+v %v\nwant %+v %+v", got, err, a, b)
 	}
 }

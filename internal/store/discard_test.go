@@ -145,11 +145,11 @@ func TestMigrationSnapshot(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&latest); err != nil {
 		t.Fatal(err)
 	}
-	// back one version: the latest step (v15, meter 2) undone
+	// back one version: the latest step (v16, full charges) undone
 	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, latest); err != nil {
 		t.Fatal(err)
 	}
-	undoV15Columns(t, s)
+	undoV16(t, s)
 	_ = s.Close()
 	s2, err := openStore(path, nil, maxConns, fixedClock(testBase), testVersion)
 	if err != nil {
@@ -178,6 +178,14 @@ func undoV9Columns(t *testing.T, s *Store) {
 }
 
 // undoV10Columns drops the schema-v10 columns.
+// undoV16 drops the v16 table (full charges).
+func undoV16(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.db.Exec("DROP TABLE full_charges"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // undoV15Columns drops the v15 columns (meter 2).
 func undoV15Columns(t *testing.T, s *Store) {
 	t.Helper()

@@ -544,6 +544,22 @@ ALTER TABLE buckets15m ADD COLUMN meter2_avg INTEGER;
 ALTER TABLE buckets15m ADD COLUMN meter2_gen_wh INTEGER;
 `
 
+// schemaV16 keeps the battery's full charges (owner, 2026-11-29;
+// internal/fullcharge): the BMS's remaining charge (snap61 1907) when
+// full, for its trend over months. A few rows a week, never pruned.
+const schemaV16 = `
+CREATE TABLE full_charges (
+  start_ts TEXT NOT NULL,
+  end_ts TEXT NOT NULL,
+  snapshots INTEGER NOT NULL,
+  remain_first INTEGER NOT NULL,
+  remain_last INTEGER NOT NULL,
+  remain_max INTEGER NOT NULL,
+  charge_in INTEGER
+);
+CREATE INDEX idx_full_charges_start ON full_charges(start_ts);
+`
+
 // wrappedPVMin is the bucket sol_max that can only come from a wrapped
 // PV reading.
 const wrappedPVMin = 32768
@@ -662,6 +678,7 @@ func migrate(db *sql.DB, path string) error {
 		{13, schemaV13},
 		{14, schemaV14},
 		{15, schemaV15},
+		{16, schemaV16},
 	}
 	latest := migrations[len(migrations)-1].version
 	if n > latest {

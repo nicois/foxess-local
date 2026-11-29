@@ -1779,6 +1779,51 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /battery/full-charges:
+    get:
+      tags: [State]
+      operationId: listFullCharges
+      summary: The battery's full charges (the BMS's charge when full)
+      description: >-
+        Each time the battery's own SoC (the ~5-minute snapshot, profile
+        §4 1908) reaches 100.0 %, the run of snapshots at 100 % is one full
+        charge, recorded when the battery leaves it (or after 30 minutes
+        without a snapshot). `remaining_first`, `remaining_last` and
+        `remaining_max` are the BMS's remaining charge (snap61 1907) at the
+        first and last snapshot at 100 % and its highest, in the unit of
+        its lifetime counters (about 0.1 % of the nominal capacity; the
+        unit is not settled). An LFP BMS balances its cells at the top of
+        the charge, so `remaining_last` is the settled figure; its trend
+        over months is the pack's capacity as the BMS sees it.
+        `charge_in` is the BMS's lifetime charge-in counter's rise over
+        the run (the topping-up while balancing; null: unknown). Oldest
+        first; kept for good. Only where the inverter sends the snapshot
+        (the KH series).
+      x-required-role: read-only
+      responses:
+        '200':
+          description: The full charges
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [full_charges]
+                properties:
+                  full_charges:
+                    type: array
+                    items:
+                      type: object
+                      required: [start, end, snapshots, remaining_first, remaining_last, remaining_max, charge_in]
+                      properties:
+                        start: { type: string, format: date-time, description: The first snapshot at 100 %. }
+                        end: { type: string, format: date-time, description: The last snapshot at 100 %. }
+                        snapshots: { type: integer, minimum: 1 }
+                        remaining_first: { type: integer }
+                        remaining_last: { type: integer }
+                        remaining_max: { type: integer }
+                        charge_in: { type: [integer, 'null'], minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/InsufficientRole' }
   /notices:
     get:
       tags: [Events]

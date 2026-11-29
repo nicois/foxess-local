@@ -111,6 +111,7 @@ type handle struct {
 	apiSrv   *api.Server        // the API (its schedule-override expiry loop runs in Start)
 	grid     gridWatch          // grid lost / restored, from the inverter state
 	soc      socWatch           // the battery alerts, from the state of charge
+	full     fullChargeWatch    // the battery's full charges, from its snapshots
 	energy   energyWatch        // the lifetime energy counters
 	pprof    *http.Server       // [debug] pprof_listen; nil when off
 	live     *liveness.Tracker  // online = a session up and fresh telemetry
@@ -804,7 +805,8 @@ func (h *handle) Shutdown(ctx context.Context) error {
 			fmt.Fprintln(os.Stderr, "tokens: saving last-used times:", err)
 		}
 	}
-	h.soc.saves.Wait() // the energy per percent: saved before the store closes
+	h.soc.saves.Wait()  // the energy per percent: saved before the store closes
+	h.full.saves.Wait() // and a full charge that just ended
 	// the clean-stop marker: the next start knows this was no power cut
 	h.st.Flush()
 	if err := h.st.SetSetting(cleanStopKey, h.clk().UTC().Format(time.RFC3339)); err != nil {
@@ -876,6 +878,7 @@ func (h *handle) svcObs(ev framesvc.Event) {
 		h.bus.PublishSystem(firmwareTaskEvent(ev))
 	case framesvc.EventBMSSoc:
 		h.anchorSoc(ev.TS, ev.BMSSocDeciPct)
+		h.fullChargeSnap(ev)
 	}
 }
 

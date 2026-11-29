@@ -191,6 +191,28 @@ func TestSnap61BMSSoc(t *testing.T) {
 	}
 }
 
+// TestSnap61ChargeCounters (profile §4 1879, 2026-11-29): tag 1879
+// carries the BMS's lifetime charge in ([0:2]) and out ([4:6]), in the
+// unit of the remaining charge (1907 [0:2]); a frame without the tag has
+// none.
+func TestSnap61ChargeCounters(t *testing.T) {
+	p := snap61With(66, 669)
+	e := snap61TLVBase + 20*snap61TLVStride
+	binary.BigEndian.PutUint16(p[e:], 0x1879)
+	binary.LittleEndian.PutUint16(p[e+2:], 28053)
+	binary.LittleEndian.PutUint16(p[e+2+4:], 22951)
+	s, err := ParseSnap61(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.HasCounters || s.ChargeIn != 28053 || s.ChargeOut != 22951 {
+		t.Fatalf("counters %v %d %d", s.HasCounters, s.ChargeIn, s.ChargeOut)
+	}
+	if s, _ := ParseSnap61(snap61With(66, 669)); s.HasCounters {
+		t.Error("counters without the tag")
+	}
+}
+
 // TestSnap61FixtureBMSSoc: the corpus snapshot (SoC 61) carries a BMS SoC
 // in [61.0, 62.0).
 func TestSnap61FixtureBMSSoc(t *testing.T) {

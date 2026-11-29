@@ -36,6 +36,12 @@ version; anything else bumps the patch version.
     A restart continues the count.
 
   `tools/socreplay -mode` replays a database in each mode.
+- The battery's full charges are recorded, for its health over months:
+  `GET /api/v1/battery/full-charges` lists each time the battery's own
+  SoC reached 100 %, with the charge it says it holds (its remaining
+  charge figure) at the first and last reading at 100 % (the battery
+  balances its cells meanwhile) and how much went in. A schema change
+  (v16): an older version cannot open the database afterwards.
 
 - `examples/aemo-spike` can push its metrics (the dispatch price, the
   SoC it saw, its override and decisions, failures) to an OpenTelemetry

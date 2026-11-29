@@ -252,6 +252,7 @@ func (s *Server) commandRoutes(mux *http.ServeMux) {
 	s.handle(mux, "PUT /api/v1/schedule/override", s.protect(RoleStandard, s.handleOverridePut))
 	s.handle(mux, "DELETE /api/v1/schedule/override", s.protect(RoleStandard, s.handleOverrideDelete))
 	s.handle(mux, "GET /api/v1/notices", s.protect(RoleReadOnly, s.handleNoticesGet))
+	s.handle(mux, "GET /api/v1/battery/full-charges", s.protect(RoleReadOnly, s.handleFullCharges))
 	s.handle(mux, "POST /api/v1/notices", s.protect(RoleStandard, s.handleNoticePost))
 }
 

@@ -52,8 +52,13 @@ type Event struct {
 	// Energy
 	Energy *frame.KHEnergy
 
-	// BMSSoc
+	// BMSSoc: the SoC, and the remaining charge (1907 [0:2]) and lifetime
+	// charge in (1879 [0:2], valid when BMSHasIn) the full-charge record
+	// takes
 	BMSSocDeciPct int
+	BMSRemain     int
+	BMSChargeIn   uint16
+	BMSHasIn      bool
 
 	// FirmwareTask
 	FwTask   *frame.FwTask
