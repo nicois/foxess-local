@@ -1225,8 +1225,9 @@ const FLOW_LINES = [
 const fx = (x) => +(x / 4).toFixed(3) + "%";
 const fy = (y) => +(y / 3).toFixed(3) + "%";
 
-// paintFlowLine sets one connector's state and its arrow's direction.
-function paintFlowLine(k, d) {
+// paintFlowLine sets one connector's state (d: the line's colour) and its
+// arrow's direction (dir: the sign, shown even while the line reads idle).
+function paintFlowLine(k, d, dir) {
   const ln = byId("fl-" + k);
   if (ln) ln.setAttribute("class", "fl s-" + k + " " + d);
   const ar = byId("ar-" + k);
@@ -1234,20 +1235,25 @@ function paintFlowLine(k, d) {
   if (!ar || !g) return;
   const [, x1, y1, x2, y2, t0] = g;
   const t = visibleMid(ar.closest(".flow-box"), x1, y1, x2, y2) ?? t0;
-  const deg = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI + (d === "rev" ? 180 : 0);
+  const deg = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI + (dir === "rev" ? 180 : 0);
   // the arrow is a nested svg at a percentage position, its path rotated
   ar.setAttribute("x", fx(x1 + (x2 - x1) * t));
   ar.setAttribute("y", fy(y1 + (y2 - y1) * t));
   ar.firstElementChild?.setAttribute("transform", `rotate(${deg})`);
-  ar.setAttribute("class", "ar s-" + k + " " + d);
+  ar.setAttribute("class", "ar s-" + k + " " + dir);
 }
 
 // repaintArrows re-places the arrows (in their current directions)
 // when the layout moves under them: a resize, the web font arriving.
 function repaintArrows() {
   for (const [k] of FLOW_LINES) {
-    const cl = byId("ar-" + k)?.classList;
-    if (cl) paintFlowLine(k, cl.contains("fwd") ? "fwd" : cl.contains("rev") ? "rev" : "idle");
+    const ln = byId("fl-" + k)?.classList;
+    const ar = byId("ar-" + k)?.classList;
+    if (ln && ar)
+      paintFlowLine(
+        k,
+        ln.contains("fwd") ? "fwd" : ln.contains("rev") ? "rev" : "idle",
+        ar.contains("fwd") ? "fwd" : ar.contains("rev") ? "rev" : "idle");
   }
 }
 window.addEventListener("resize", repaintArrows);
@@ -1358,23 +1364,30 @@ function hasMeter2(st = S.state) {
 }
 
 function flowOf(p) {
-  const dir = (w, pos, neg, idle) =>
-    w == null ? { d: "idle", txt: "—" }
-      : w >= ACTIVE_W ? { d: "fwd", txt: pos }
-      : w <= -ACTIVE_W ? { d: "rev", txt: neg }
-      : { d: "idle", txt: idle };
+  // d: the threshold state — the line's colour and the phrase (below
+  // ACTIVE_W the flow reads as idle). dir: the arrow's direction — the
+  // sign of the reading, kept even below the threshold (zero or missing:
+  // no arrow).
+  const of = (w, pos, neg, idle) => {
+    const d = w == null || Math.abs(w) < ACTIVE_W ? "idle" : w > 0 ? "fwd" : "rev";
+    return {
+      d,
+      dir: w == null || w === 0 ? "idle" : w > 0 ? "fwd" : "rev",
+      txt: w == null ? "—" : d === "fwd" ? pos : d === "rev" ? neg : idle,
+    };
+  };
   return {
-    solar: dir(p?.pv_w, tr("generating"), tr("generating"), tr("not generating")),
-    home: dir(p?.load_w, tr("using"), tr("using"), tr("idle")),
-    grid: dir(p?.grid_w, tr("importing"), tr("exporting"), tr("balanced")),
-    batt: dir(p?.battery_w, tr("charging"), tr("discharging"), tr("idle")),
-    ac: dir(splitEPS(p).toBoard, tr("out"), tr("in"), tr("idle")),
-    acb: dir(toSwitchboard(p), tr("out"), tr("in"), tr("idle")),
-    m2: dir(p?.meter2_w == null ? null : -p.meter2_w, tr("generating"), tr("drawing"), tr("idle")),
+    solar: of(p?.pv_w, tr("generating"), tr("generating"), tr("not generating")),
+    home: of(p?.load_w, tr("using"), tr("using"), tr("idle")),
+    grid: of(p?.grid_w, tr("importing"), tr("exporting"), tr("balanced")),
+    batt: of(p?.battery_w, tr("charging"), tr("discharging"), tr("idle")),
+    ac: of(splitEPS(p).toBoard, tr("out"), tr("in"), tr("idle")),
+    acb: of(toSwitchboard(p), tr("out"), tr("in"), tr("idle")),
+    m2: of(p?.meter2_w == null ? null : -p.meter2_w, tr("generating"), tr("drawing"), tr("idle")),
     // the conversion: DC → AC (fwd) or AC → DC (rev, charging from the
     // grid), by the whole AC side (backup port included)
-    conv: dir(p?.ac_port_w, tr("DC → AC"), tr("AC → DC"), tr("idle")),
-    eps: dir(p?.eps_w, tr("EPS port"), tr("EPS port"), tr("EPS idle")),
+    conv: of(p?.ac_port_w, tr("DC → AC"), tr("AC → DC"), tr("idle")),
+    eps: of(p?.eps_w, tr("EPS port"), tr("EPS port"), tr("EPS idle")),
   };
 }
 
@@ -1473,7 +1486,10 @@ function paintNow(st) {
     hp0.title = tr("main-board circuits, of {total} for the whole household (backup circuits included)", { total: fmtPower(p.load_w) });
   }
   // meter 2's elbow legs share its last leg's state
-  for (const [k] of FLOW_LINES) paintFlowLine(k, f[k.startsWith("m2") ? "m2" : k].d);
+  for (const [k] of FLOW_LINES) {
+    const fs = f[k.startsWith("m2") ? "m2" : k];
+    paintFlowLine(k, fs.d, fs.dir);
+  }
   // the inverter: its DC side, its AC output (in when charging from the
   // grid) and its conversion loss
   const loss = inverterLoss(p);
@@ -1485,7 +1501,7 @@ function paintNow(st) {
   // the symbol (the caption is the loss alone: the direction in words
   // crowded it — owner, 2026-11-24; the aria-label still says it)
   const inv = byId("inv");
-  if (inv) inv.dataset.conv = f.conv.d;
+  if (inv) inv.dataset.conv = f.conv.dir;
   const hp = byId("fp-hub");
   if (hp) {
     hp.textContent = f.conv.d === "idle" ? tr("idle")

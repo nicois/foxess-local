@@ -95,6 +95,10 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- The dashboard's power-flow diagram hid its arrows on any line reading
+  below 30 W (e.g. a grid line at 5 W). The arrow is now drawn in the
+  flow's direction whenever the reading is non-zero; the line stays thin
+  and the caption stays "balanced" / "idle" until the threshold.
 - A force discharge Amber starts through the FoxESS cloud is shown as a
   force discharge ("Force discharge (VPP)"), not as self-use. Amber
   writes schedule work mode 9, which is outside FoxESS's documented
