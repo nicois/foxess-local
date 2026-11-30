@@ -178,8 +178,10 @@ func JSONMsg(kind byte, body []byte) []byte {
 }
 
 // FwTask is the cloud's upgrade task: which component, the file the
-// dongle should fetch, its size and Modbus CRC-16. URL is tied to the
-// owner's account: keep it out of anything published.
+// dongle should fetch, its size and Modbus CRC-16. URL is a task-scoped
+// CDN address that dies with the task (about 30 minutes); it goes into
+// the firmware-task notice (owner, 2026-11-30) so the operator can
+// grab the file while it is still downloadable.
 type FwTask struct {
 	MCU      string
 	Filename string

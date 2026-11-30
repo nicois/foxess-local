@@ -394,10 +394,11 @@ needs attention, without the web UI open:
   low disk space;
 - the cloud-forwarding mode or a maintenance window changing;
 - the cloud asking the inverter to update its firmware: which component
-  and file, and whether it was blocked (outside a maintenance window) or
-  passed. The download address is not in the message; it is under Activity →
-  Raw messages (expert), where the request shows as a "Firmware update
-  task".
+  and file, whether it was blocked (outside a maintenance window) or
+  passed, and the download address (a link in the web UI and in ntfy;
+  the cloud's task URL dies with the task, about 30 minutes, so grab
+  the file quickly). The request also shows under Activity → Raw
+  messages (expert), where it appears as a "Firmware update task".
 
 Two targets, either or both:
 

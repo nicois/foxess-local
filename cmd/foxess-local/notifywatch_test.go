@@ -238,22 +238,33 @@ func TestRestartNotice(t *testing.T) {
 	}
 }
 
-// TestFirmwareTaskEvent (owner, 2026-11-19): a cloud firmware update
-// becomes a system event saying which component and file, and whether
-// it was blocked or passed — never the download URL (notices leave the
-// LAN, through ntfy or a webhook).
+// TestFirmwareTaskEvent (owner, 2026-11-19; URL added 2026-11-30): a
+// cloud firmware update becomes a system event saying which component
+// and file, whether it was blocked or passed, and the download
+// address — the cloud's task URL dies with the task (about 30
+// minutes), so the operator can grab the file while it is still
+// downloadable. Without a URL the event says no more than that.
 func TestFirmwareTaskEvent(t *testing.T) {
-	task := &frame.FwTask{MCU: "A", Filename: "10-300-11057-37_K10_Manager_V1.71.bin", URL: "https://example.invalid/secret", Size: 764904, CRC: 59102}
+	task := &frame.FwTask{MCU: "A", Filename: "10-300-11057-37_K10_Manager_V1.71.bin", URL: "https://example.invalid/firmware/1?taskId=2", Size: 764904, CRC: 59102}
 	blocked := firmwareTaskEvent(framesvc.Event{Kind: framesvc.EventFirmwareTask, FwTask: task, Decision: store.DecisionDropped})
 	passed := firmwareTaskEvent(framesvc.Event{Kind: framesvc.EventFirmwareTask, FwTask: task, Decision: store.DecisionForwarded})
 	for _, ev := range []api.SystemEvent{blocked, passed} {
 		if ev.Type != api.SystemFirmwareTask || !strings.Contains(ev.Detail, "manager") ||
-			!strings.Contains(ev.Detail, "10-300-11057-37_K10_Manager_V1.71.bin") || strings.Contains(ev.Detail, "example.invalid") {
+			!strings.Contains(ev.Detail, "10-300-11057-37_K10_Manager_V1.71.bin") ||
+			!strings.Contains(ev.Detail, "https://example.invalid/firmware/1?taskId=2") {
 			t.Errorf("event %+v", ev)
 		}
 	}
 	if !strings.Contains(blocked.Detail, "Blocked") || !strings.Contains(passed.Detail, "maintenance window") {
 		t.Errorf("blocked %q / passed %q", blocked.Detail, passed.Detail)
+	}
+	none := firmwareTaskEvent(framesvc.Event{
+		Kind:     framesvc.EventFirmwareTask,
+		FwTask:   &frame.FwTask{MCU: "A", Filename: "10-300-11057-37_K10_Manager_V1.71.bin", Size: 764904},
+		Decision: store.DecisionDropped,
+	})
+	if strings.Contains(none.Detail, "Download") {
+		t.Errorf("no-URL event still mentions a download: %q", none.Detail)
 	}
 }
 

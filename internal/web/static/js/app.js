@@ -107,6 +107,14 @@ function esc(s) {
   ));
 }
 
+// linkText escapes, then turns plain http(s) URLs into external links
+// (a notice's message carries the firmware download address, which the
+// operator should be able to open).
+function linkText(s) {
+  return esc(s).replace(/https?:\/\/[^\s<>"']+/g,
+    (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" class="mono">${u}</a>`);
+}
+
 const fmtW = (v) => (v == null ? "—" : (v > 0 ? "+" : "") + v + " W");
 const fmtV = (v) => (v == null ? "—" : v.toFixed(2) + " V");
 const fmtWh = (v) => (v == null ? "—" : (v / 1000).toFixed(2) + " kWh");
@@ -135,7 +143,7 @@ function toast(msg, kind = "info", detail) {
   if (detail) {
     const d = document.createElement("div");
     d.className = "toast-detail";
-    d.textContent = detail;
+    d.innerHTML = linkText(detail);
     t.appendChild(d);
   }
   box.appendChild(t);
@@ -2633,7 +2641,7 @@ async function renderNotices() {
       <span class="item-mark ${NOTICE_KIND[n.severity] ?? "warn"}" aria-hidden="true"></span>
       <div class="item-main">
         <div class="item-title">${esc(n.title)}</div>
-        ${n.message ? `<div class="small">${esc(n.message)}</div>` : ""}
+        ${n.message ? `<div class="small">${linkText(n.message)}</div>` : ""}
         <div class="item-meta muted small"><time datetime="${esc(n.ts)}" title="${esc(fmtTime(n.ts))}">${fmtAgo(n.ts)}</time> · ${esc(n.origin)}</div>
       </div>
     </li>`;

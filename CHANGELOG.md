@@ -79,6 +79,14 @@ version; anything else bumps the patch version.
 
 ### Changed
 
+- When the cloud asks the inverter to update its firmware, the notice
+  (Activity → Notices, ntfy, webhook) now ends with the download
+  address: `Download: <url>`. In the web UI it is a link. The cloud's
+  task URL dies with the task (about 30 minutes), so the file must be
+  grabbed soon after the request. The address was kept out of the
+  notice before; it is a CDN file tied to the owner's account, so only
+  enable notification targets you trust with it.
+
 - The Help page's period choices follow the message retention
   (`retention.raw_hours`, 72 h by default). The diagnostic bundle no
   longer offers a period longer than the messages are kept. A problem
