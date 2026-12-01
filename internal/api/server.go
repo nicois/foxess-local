@@ -13,6 +13,7 @@ import (
 
 	apispec "foxesslocal/api"
 	"foxesslocal/internal/forward"
+	"foxesslocal/internal/fwstore"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/policy"
 	"foxesslocal/internal/scan"
@@ -142,6 +143,8 @@ type Server struct {
 	// captures records maintenance windows opened with capture (nil: not
 	// offered).
 	captures *wincap.Capturer
+	// firmware keeps the cloud's firmware files (nil: not offered).
+	firmware *fwstore.Store
 	mux      *http.ServeMux
 	// socEst is the SoC estimate (WithSocEstimate); nil = none.
 	socEst SocEstimator
@@ -213,6 +216,7 @@ func New(st *store.Store, gw *gateway.Gateway, maint MaintenanceState, tok *Toke
 	s.handle(mux, "GET /api/v1/bundle", s.protect(RoleInstaller, s.handleBundle))
 	s.reportRoutes(mux)
 	s.captureRoutes(mux)
+	s.firmwareRoutes(mux)
 	s.handle(mux, "GET /api/v1/update", s.protect(RoleReadOnly, s.handleUpdateGet))
 	s.handle(mux, "POST /api/v1/update/check", s.protect(RoleInstaller, s.handleUpdateCheck))
 	s.handle(mux, "POST /api/v1/update/apply", s.protect(RoleInstaller, s.handleUpdateApply))

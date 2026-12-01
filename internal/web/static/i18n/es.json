@@ -759,5 +759,16 @@
   "— a byte-exact copy of everything in the window, e.g. a firmware update, kept until you delete it": "— una copia exacta byte a byte de todo lo que pasa en la ventana, p. ej. una actualización de firmware, conservada hasta que la elimine",
   "…and every other page (still read only)": "…y todas las demás páginas (siempre en solo lectura)",
   "≈ {d} of charge left at this rate": "≈ {d} de carga restante a este ritmo",
-  "≈ {d} to full at this rate": "≈ {d} hasta la carga completa a este ritmo"
+  "≈ {d} to full at this rate": "≈ {d} hasta la carga completa a este ritmo",
+  "downloading": "descargando",
+  "requested {time}": "solicitado {time}",
+  "{n} requests": "{n} solicitudes",
+  "Firmware files": "Archivos de firmware",
+  "When the cloud asks the inverter to update its firmware, foxess-local downloads a copy of the file at once (the cloud's link expires after about 30 minutes) and keeps it here once its size and CRC match. Nothing is sent to the inverter.": "Cuando la nube pide al inversor que actualice su firmware, foxess-local descarga de inmediato una copia del archivo (el enlace de la nube caduca a los 30 minutos aproximadamente) y la guarda aquí cuando su tamaño y su CRC coinciden. No se envía nada al inversor.",
+  "firmware saved: {name}": "firmware guardado: {name}",
+  "The file is removed from this machine. Download it first if you want to keep it: the cloud's link has expired.": "El archivo se elimina de este equipo. Descárgalo antes si quieres conservarlo: el enlace de la nube ha caducado.",
+  "delete this firmware file?": "¿eliminar este archivo de firmware?",
+  "firmware file deleted": "archivo de firmware eliminado",
+  "Firmware file saved": "Archivo de firmware guardado",
+  "Firmware file not saved": "Archivo de firmware no guardado"
 }

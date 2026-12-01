@@ -71,22 +71,36 @@ func (s *Server) handleCaptureGet(w http.ResponseWriter, r *http.Request, tk Tok
 // installer); 409 while it is recording.
 func (s *Server) handleCaptureDelete(w http.ResponseWriter, r *http.Request, tk Token) {
 	id := r.PathValue("id")
-	if s.captures == nil {
-		writeNotFound(w, "no such capture")
+	s.deleteKept(w, deleteSpec{
+		what: "capture", auditKind: auditKindCapture, busyTitle: "Still recording",
+		notFound: wincap.ErrNotFound, busy: wincap.ErrRecording,
+	}, s.captures != nil, func() error { return s.captures.Delete(id) }, id, tk)
+}
+
+// deleteSpec describes a kept-file store for deleteKept.
+type deleteSpec struct {
+	what, auditKind, busyTitle string
+	notFound, busy             error
+}
+
+// deleteKept deletes one kept item (a capture, a firmware file): 404
+// for an unknown id or no store, 409 while it is busy, audited.
+func (s *Server) deleteKept(w http.ResponseWriter, d deleteSpec, offered bool, del func() error, id string, tk Token) {
+	if !offered {
+		writeNotFound(w, "no such "+d.what)
 		return
 	}
-	if err := s.captures.Delete(id); err != nil {
-		if errors.Is(err, wincap.ErrNotFound) {
-			writeNotFound(w, "no such capture")
-			return
+	if err := del(); err != nil {
+		switch {
+		case errors.Is(err, d.notFound):
+			writeNotFound(w, "no such "+d.what)
+		case errors.Is(err, d.busy):
+			writeProblem(w, http.StatusConflict, problem{Title: d.busyTitle, Code: "conflict", Detail: err.Error()})
+		default:
+			s.internal(w, err)
 		}
-		if errors.Is(err, wincap.ErrRecording) {
-			writeProblem(w, http.StatusConflict, problem{Title: "Still recording", Code: "conflict", Detail: err.Error()})
-			return
-		}
-		s.internal(w, err)
 		return
 	}
-	s.st.RecordAudit(s.clock(), auditKindCapture, fmt.Sprintf("capture %s deleted by %s", id, tk.Name))
+	s.st.RecordAudit(s.clock(), d.auditKind, fmt.Sprintf("%s %s deleted by %s", d.what, id, tk.Name))
 	w.WriteHeader(http.StatusNoContent)
 }

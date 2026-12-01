@@ -401,9 +401,15 @@ needs attention, without the web UI open:
 - the cloud asking the inverter to update its firmware: which component
   and file, whether it was blocked (outside a maintenance window) or
   passed, and the download address (a link in the web UI and in ntfy;
-  the cloud's task URL dies with the task, about 30 minutes, so grab
-  the file quickly). The request also shows under Activity → Raw
-  messages (expert), where it appears as a "Firmware update task".
+  the cloud's task URL dies with the task, about 30 minutes). The
+  request also shows under Activity → Raw messages (expert), where it
+  appears as a "Firmware update task";
+- the firmware file itself: foxess-local downloads a copy as soon as
+  the task arrives and checks it against the task's size and CRC. A
+  notice says whether it was saved, or why not. Saved files are under
+  FoxESS cloud → Firmware files (expert), to download; an installer
+  can delete them. They are kept until deleted (256 MiB in all at
+  most). Nothing is sent to the inverter.
 
 Two targets, either or both:
 

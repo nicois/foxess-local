@@ -52,6 +52,11 @@ const (
 	// SystemFirmwareTask: the cloud asked the inverter to update a
 	// firmware component (blocked outside a maintenance window).
 	SystemFirmwareTask = "firmware-task"
+	// SystemFirmwareSaved / SystemFirmwareDownloadFailed: foxess-local
+	// kept a copy of a task's firmware file, or gave up downloading it
+	// (D-035).
+	SystemFirmwareSaved          = "firmware-saved"
+	SystemFirmwareDownloadFailed = "firmware-download-failed"
 )
 
 // Audit event kinds (the store audit_events rows the API writes; the

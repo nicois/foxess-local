@@ -11,6 +11,7 @@ import (
 	"foxesslocal/internal/api"
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/framesvc"
+	"foxesslocal/internal/fwstore"
 	"foxesslocal/internal/notify"
 	"foxesslocal/internal/store"
 	"foxesslocal/internal/update"
@@ -277,6 +278,27 @@ func TestScheduleOverrideNotices(t *testing.T) {
 		n, ok := c.noticeFor(api.Event{Kind: api.EventSystem, Data: api.SystemEvent{Type: typ, Detail: "d"}})
 		if !ok || n.Severity != notify.Info || n.Event != typ || n.Message != "d" || n.Title == "" {
 			t.Fatalf("%s notice: %+v %v", typ, n, ok)
+		}
+	}
+}
+
+// TestFirmwareFileEvent (owner, 2026-12-01; D-035): the end of a
+// firmware file's download is a notice — kept (where to find it), or
+// given up (why). Both are notified.
+func TestFirmwareFileEvent(t *testing.T) {
+	now := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	saved := firmwareFileEvent(fwstore.Info{Component: "manager", Filename: "K10_Manager_V1.71.bin", Size: 764904, Status: fwstore.StatusSaved, Saved: &now})
+	if saved.Type != api.SystemFirmwareSaved || !strings.Contains(saved.Detail, "K10_Manager_V1.71.bin") ||
+		!strings.Contains(saved.Detail, "manager") || !strings.Contains(saved.Detail, "Firmware files") {
+		t.Errorf("saved %+v", saved)
+	}
+	failed := firmwareFileEvent(fwstore.Info{Component: "manager", Filename: "K10_Manager_V1.71.bin", Status: fwstore.StatusFailed, Attempts: 5, Error: "fwstore: HTTP 403 Forbidden"})
+	if failed.Type != api.SystemFirmwareDownloadFailed || !strings.Contains(failed.Detail, "HTTP 403") || !strings.Contains(failed.Detail, "5 attempts") {
+		t.Errorf("failed %+v", failed)
+	}
+	for _, ty := range []string{api.SystemFirmwareSaved, api.SystemFirmwareDownloadFailed} {
+		if _, ok := systemNotices[ty]; !ok {
+			t.Errorf("%s is not notified", ty)
 		}
 	}
 }

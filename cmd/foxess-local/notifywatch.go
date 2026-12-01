@@ -10,6 +10,7 @@ import (
 	"foxesslocal/internal/api"
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/framesvc"
+	"foxesslocal/internal/fwstore"
 	"foxesslocal/internal/notify"
 	"foxesslocal/internal/store"
 	"foxesslocal/internal/update"
@@ -48,6 +49,8 @@ var systemNotices = map[string]struct {
 	api.SystemMaintenanceExpired:      {notify.Warning, "Maintenance window expired"},
 	api.SystemForwardModeChanged:      {notify.Warning, "Cloud forwarding changed"},
 	api.SystemFirmwareTask:            {notify.Warning, "The cloud requested a firmware update"},
+	api.SystemFirmwareSaved:           {notify.Info, "Firmware file saved"},
+	api.SystemFirmwareDownloadFailed:  {notify.Warning, "Firmware file not saved"},
 	api.SystemScheduleOverrideStarted: {notify.Info, "Schedule override started"},
 	api.SystemScheduleOverrideEnded:   {notify.Info, "Schedule override ended"},
 }
@@ -67,9 +70,22 @@ func firmwareTaskEvent(ev framesvc.Event) api.SystemEvent {
 		detail += " Blocked: firmware passes only in a maintenance window."
 	}
 	if t.URL != "" {
-		detail += " Download: " + t.URL
+		detail += " foxess-local is saving a copy (FoxESS cloud → Firmware files). Download: " + t.URL
 	}
 	return api.SystemEvent{Type: api.SystemFirmwareTask, Detail: detail}
+}
+
+// firmwareFileEvent reports the end of a firmware file's download
+// (D-035): kept, and where; or given up, and why.
+func firmwareFileEvent(i fwstore.Info) api.SystemEvent {
+	if i.Status == fwstore.StatusSaved {
+		return api.SystemEvent{Type: api.SystemFirmwareSaved, Detail: fmt.Sprintf(
+			"A copy of the inverter's %s firmware (%s, %d bytes) is saved; it matches the cloud's size and CRC. Find it under FoxESS cloud → Firmware files.",
+			i.Component, i.Filename, i.Size)}
+	}
+	return api.SystemEvent{Type: api.SystemFirmwareDownloadFailed, Detail: fmt.Sprintf(
+		"The inverter's %s firmware (%s) could not be saved after %d attempts: %s",
+		i.Component, i.Filename, i.Attempts, i.Error)}
 }
 
 // watchNotices turns bus events into notices until ctx is done (F2):

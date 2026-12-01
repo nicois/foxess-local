@@ -36,6 +36,7 @@ import (
 	"foxesslocal/internal/forward"
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/framesvc"
+	"foxesslocal/internal/fwstore"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/guard"
 	"foxesslocal/internal/liveness"
@@ -108,6 +109,7 @@ func withStoreOpen(f func(string, string) (*store.Store, error)) runOption {
 // surface; runCmd serves it for the process lifetime).
 type handle struct {
 	capt     *wincap.Capturer   // maintenance-window captures
+	fw       *fwstore.Store     // the cloud's firmware files, kept (D-035)
 	notifier *notify.Notifier   // outbound notifications (F2)
 	apiSrv   *api.Server        // the API (its schedule-override expiry loop runs in Start)
 	grid     gridWatch          // grid lost / restored, from the inverter state
@@ -446,6 +448,8 @@ func (h *handle) buildService(p *prox.Prox) error {
 	h.followBudgetSettings()
 	h.capt = wincap.New(filepath.Join(h.storeDir(), "captures"),
 		int64(h.cfg.Retention.CaptureMaxMB)*diskspace.MiB, h.clk, appVersion())
+	h.fw = fwstore.New(filepath.Join(h.storeDir(), "firmware"), h.clk,
+		fwstore.WithDone(func(i fwstore.Info) { h.bus.PublishSystem(firmwareFileEvent(i)) }))
 	svc = framesvc.New(p.Ladder.Hooks, h.st, h.gw, h.posture, h.clk,
 		framesvc.WithServePolicy(servePolicy{h: h}),
 		framesvc.WithCapture(h.capt.Chunk),
@@ -490,7 +494,7 @@ func (h *handle) buildMux(cfg *config.Config, tok *api.TokenStore) http.Handler 
 	// read-only device scans (F8): operator-origin reads through the gateway
 	h.scanner = scan.New(scan.GatewayReader(h.gw, scanOrigin), h.clk)
 	h.notifier = notify.New(h.notifyTargets, h.clk, notify.WithOutbox(storeOutbox{h.st}), notify.WithJournal(api.NoticeJournal(h.st, h.bus)))
-	apiH := api.New(h.st, h.gw, h.maint, tok, h.fwd, h.bus, h.clk, api.WithInfo(info), api.WithUpdate(h.upd), api.WithScanner(h.scanner), api.WithCaptures(h.capt),
+	apiH := api.New(h.st, h.gw, h.maint, tok, h.fwd, h.bus, h.clk, api.WithInfo(info), api.WithUpdate(h.upd), api.WithScanner(h.scanner), api.WithCaptures(h.capt), api.WithFirmware(h.fw),
 		api.WithReadyChecks(h.readyChecks), api.WithNoInverter(func() bool { return noInverter(gateEnvPath) }), api.WithNotifier(h.notifier), api.WithSocEstimate(&h.soc.est))
 	h.apiSrv = apiH
 	// the battery forecast follows a force discharge until its expected end
@@ -731,6 +735,7 @@ func (h *handle) Start(ctx context.Context) {
 	}
 	h.startNotify(ctx)
 	h.startCaptures(ctx)
+	h.startFirmware(ctx)
 	h.seedEnergy()
 	if h.upd != nil {
 		go h.upd.Run(ctx)
@@ -879,12 +884,30 @@ func (h *handle) svcObs(ev framesvc.Event) {
 		h.publishConfig(api.SectionsOf(writtenAddrs(ev.PDU)))
 	case framesvc.EventFirmwareTask:
 		h.bus.PublishSystem(firmwareTaskEvent(ev))
+		h.saveFirmware(*ev.FwTask)
 	case framesvc.EventBMSSoc:
 		h.anchorSoc(ev.TS, socest.Snap{
 			DeciPct: ev.BMSSocDeciPct, In: ev.BMSChargeIn, Out: ev.BMSChargeOut, HasCounters: ev.BMSHasIn,
 		})
 		h.fullChargeSnap(ev)
 	}
+}
+
+// startFirmware runs the firmware files' downloads (D-035).
+func (h *handle) startFirmware(ctx context.Context) {
+	if h.fw != nil {
+		go h.fw.Run(ctx)
+	}
+}
+
+// saveFirmware queues a firmware task's file for the store (D-035;
+// the store's Run downloads it in the background). Whatever the task's
+// decision, nothing reaches the inverter from here.
+func (h *handle) saveFirmware(t frame.FwTask) {
+	if h.fw == nil {
+		return
+	}
+	h.fw.Enqueue(t)
 }
 
 // gwObs maps a command's terminal state onto the bus (acked → the

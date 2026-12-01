@@ -759,5 +759,16 @@
   "— a byte-exact copy of everything in the window, e.g. a firmware update, kept until you delete it": "– eine bytegenaue Kopie von allem im Fenster, z. B. eines Firmware-Updates, aufbewahrt, bis Sie sie löschen",
   "…and every other page (still read only)": "…und alle anderen Seiten (weiterhin nur lesend)",
   "≈ {d} of charge left at this rate": "≈ {d} Ladung verbleibend bei dieser Rate",
-  "≈ {d} to full at this rate": "≈ {d} bis voll bei dieser Rate"
+  "≈ {d} to full at this rate": "≈ {d} bis voll bei dieser Rate",
+  "downloading": "wird heruntergeladen",
+  "requested {time}": "angefordert {time}",
+  "{n} requests": "{n} Anforderungen",
+  "Firmware files": "Firmware-Dateien",
+  "When the cloud asks the inverter to update its firmware, foxess-local downloads a copy of the file at once (the cloud's link expires after about 30 minutes) and keeps it here once its size and CRC match. Nothing is sent to the inverter.": "Wenn die Cloud den Wechselrichter auffordert, seine Firmware zu aktualisieren, lädt foxess-local sofort eine Kopie der Datei herunter (der Link der Cloud läuft nach etwa 30 Minuten ab) und bewahrt sie hier auf, sobald Größe und CRC stimmen. An den Wechselrichter wird nichts gesendet.",
+  "firmware saved: {name}": "Firmware gespeichert: {name}",
+  "The file is removed from this machine. Download it first if you want to keep it: the cloud's link has expired.": "Die Datei wird von diesem Rechner entfernt. Laden Sie sie zuerst herunter, wenn Sie sie behalten möchten: Der Link der Cloud ist abgelaufen.",
+  "delete this firmware file?": "Diese Firmware-Datei löschen?",
+  "firmware file deleted": "Firmware-Datei gelöscht",
+  "Firmware file saved": "Firmware-Datei gespeichert",
+  "Firmware file not saved": "Firmware-Datei nicht gespeichert"
 }

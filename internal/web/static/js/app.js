@@ -874,6 +874,8 @@ const SYSTEM_TITLE = {
   "battery-low": tr("Battery low"),
   "battery-forecast-low": tr("Battery running low"),
   "firmware-task": tr("The cloud requested a firmware update"),
+  "firmware-saved": tr("Firmware file saved"),
+  "firmware-download-failed": tr("Firmware file not saved"),
   "schedule-override-started": tr("Schedule override started"),
   "schedule-override-ended": tr("Schedule override ended"),
 };
@@ -891,7 +893,7 @@ onSSE("system", (d) => {
   const warn = d.type.startsWith("battery-") || d.type === "grid-lost" || d.type === "unclean-restart" || d.type === "firmware-task";
   toast(SYSTEM_TITLE[d.type] ?? d.type, bad ? "error" : warn ? "warn" : "info", d.detail || undefined);
   if (routeName() === "maintenance" &&
-      ["maintenance-opened", "maintenance-extended", "maintenance-expired", "maintenance-closed"].includes(d.type)) {
+      ["maintenance-opened", "maintenance-extended", "maintenance-expired", "maintenance-closed", "firmware-saved", "firmware-download-failed"].includes(d.type)) {
     render();
   }
   if (d.type === "forward-mode-changed") {
@@ -3128,7 +3130,7 @@ async function renderCloud() {
       <button data-cmd="maint-open" type="submit" class="cmd" data-confirm="maintOpen">${esc(tr("Open window"))}</button>
     </form>`;
   }
-  const caps = await fetchCaptures();
+  const [caps, fws] = await Promise.all([fetchCaptures(), fetchFirmware()]);
   return `
   ${pageHead(tr("FoxESS cloud"), esc(tr("How much of the FoxESS cloud this inverter may talk to.")))}
   <section class="stack">
@@ -3137,6 +3139,7 @@ async function renderCloud() {
       <div class="card-head"><h3>${esc(tr("Maintenance window"))}</h3><span class="chip ${m.active ? "warn" : "muted"}">${esc(m.active ? tr("open") : tr("closed"))}</span></div>
       ${maint}
     </article>
+    ${fws === null ? "" : firmwarePanel(fws)}
     ${caps === null ? "" : capturesPanel(caps)}
   </section>`;
 }
@@ -3186,6 +3189,56 @@ async function captureDelete(id) {
     return;
   }
   toast(tr("capture deleted"));
+  render();
+}
+
+// fetchFirmware lists the kept firmware files (expert; null otherwise).
+async function fetchFirmware() {
+  const resp = await apiFetch("/firmware");
+  if (!resp.ok) return null;
+  return (await resp.json()).items ?? [];
+}
+
+const FW_STATUS = () => ({ saved: tr("saved"), downloading: tr("downloading"), failed: tr("not saved") });
+
+function firmwarePanel(fws) {
+  const rows = fws.map((f) => `<li class="item">
+      <div class="item-main">
+        <div class="item-title">${esc(FW_COMPONENT[f.component] ?? f.component)} · ${esc(f.filename)}
+          <span class="chip ${f.status === "saved" ? "ok" : f.status === "failed" ? "warn" : "muted"}">${esc(FW_STATUS()[f.status] ?? f.status)}</span></div>
+        <div class="muted small num">${fmtSize(f.size)} · CRC ${esc(f.crc)} · ${esc(tr("requested {time}", { time: fmtTime(f.requested) }))}${f.tasks > 1 ? " · " + esc(tr("{n} requests", { n: f.tasks })) : ""}</div>
+        ${f.error && f.status !== "saved" ? `<div class="small error fw-task">${esc(f.error)}</div>` : ""}
+        ${f.sha256 ? `<div class="muted small mono fw-task" title="${esc(f.sha256)}">SHA-256 ${esc(f.sha256.slice(0, 16))}…</div>` : ""}
+      </div>
+      ${f.status === "saved" ? `<button type="button" class="ghost small-btn" data-action="firmware-download" data-id="${esc(f.id)}">${esc(tr("Download"))}</button>` : ""}
+      ${f.status === "downloading" ? "" : `<button type="button" class="ghost small-btn danger" data-action="firmware-delete" data-id="${esc(f.id)}">${esc(tr("Delete"))}</button>`}
+    </li>`).join("");
+  return `<article class="panel">
+      <h3>${esc(tr("Firmware files"))}</h3>
+      <p class="small">${esc(tr("When the cloud asks the inverter to update its firmware, foxess-local downloads a copy of the file at once (the cloud's link expires after about 30 minutes) and keeps it here once its size and CRC match. Nothing is sent to the inverter."))}</p>
+      ${fws.length ? `<ul class="list">${rows}</ul>` : `<p class="muted small">${esc(tr("None yet."))}</p>`}
+    </article>`;
+}
+
+async function firmwareDownload(id) {
+  const resp = await apiFetch("/firmware/" + encodeURIComponent(id));
+  if (!resp.ok) {
+    const p = await problemOf(resp);
+    toast(`${p.code ?? "error"}: ${p.detail ?? p.title}`, "error");
+    return;
+  }
+  toast(tr("firmware saved: {name}", { name: await saveBlob(resp, "firmware.bin") }));
+}
+
+async function firmwareDelete(id) {
+  if (!(await confirmDlg(tr("delete this firmware file?"), tr("The file is removed from this machine. Download it first if you want to keep it: the cloud's link has expired."), tr("delete")))) return;
+  const resp = await apiFetch("/firmware/" + encodeURIComponent(id), { method: "DELETE" });
+  if (!resp.ok) {
+    const p = await problemOf(resp);
+    toast(`${p.code ?? "error"}: ${p.detail ?? p.title}`, "error");
+    return;
+  }
+  toast(tr("firmware file deleted"));
   render();
 }
 
@@ -4008,6 +4061,12 @@ document.addEventListener("click", async (e) => {
       break;
     case "capture-delete":
       captureDelete(t.dataset.id);
+      break;
+    case "firmware-download":
+      firmwareDownload(t.dataset.id);
+      break;
+    case "firmware-delete":
+      firmwareDelete(t.dataset.id);
       break;
     case "notify-save":
       notifySave();

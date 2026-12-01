@@ -1687,6 +1687,80 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /firmware:
+    get:
+      tags: [Maintenance]
+      operationId: listFirmware
+      summary: The kept firmware files, the latest requested first
+      description: |
+        Every firmware file the cloud asked the inverter to install
+        (an upgrade task, profile §6). foxess-local downloads each file
+        when the task arrives — the task's address dies with the task,
+        about 30 minutes later — and keeps it once its size and CRC match
+        the task. Nothing is sent to the inverter. A failed download says
+        why; a later task for the same file tries again.
+      x-required-role: expert
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/FirmwareInfo'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/InsufficientRole'
+  /firmware/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, pattern: '^[0-9a-f]{12}$'}
+    get:
+      tags: [Maintenance]
+      operationId: getFirmware
+      summary: Download one firmware file
+      description: The file, byte-exact, under the cloud's file name. Audited.
+      x-required-role: expert
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/InsufficientRole'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Maintenance]
+      operationId: deleteFirmware
+      summary: Delete one firmware file
+      description: Audited. `409` while it is still downloading.
+      x-required-role: installer
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/InsufficientRole'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Still downloading
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /config:
     get:
       tags: [Config]
@@ -3056,6 +3130,23 @@ components:
         capped: {type: boolean, description: Recording stopped at the size cap}
         active: {type: boolean, description: Still recording}
         version: {type: string, description: The foxess-local build that recorded it}
+    FirmwareInfo:
+      type: object
+      required: [id, component, mcu_type, filename, size, crc, status, requested, tasks, attempts]
+      properties:
+        id: {type: string, description: 'The task''s CRC (4 hex) and size (8 hex)'}
+        component: {type: string, description: 'master, slave, manager, datalogger, or unknown (<mcu_type>)'}
+        mcu_type: {type: string, description: The task's component code (M, S, A, X)}
+        filename: {type: string, description: The cloud's file name}
+        size: {type: integer, description: Bytes}
+        crc: {type: integer, description: Modbus CRC-16 of the file, as the task gives it}
+        sha256: {type: string, description: The saved file's SHA-256 (hex)}
+        status: {type: string, enum: [downloading, saved, failed]}
+        requested: {type: string, format: date-time, description: The latest task for this file}
+        saved: {type: string, format: date-time}
+        tasks: {type: integer, description: How many times the cloud asked for this file}
+        attempts: {type: integer, description: Downloads tried for the latest task}
+        error: {type: string, description: Why the latest attempt failed}
     TokenInfo:
       type: object
       required: [id, name, role, created]
@@ -3408,7 +3499,7 @@ components:
       properties:
         type:
           type: string
-          enum: [forward-mode-changed, maintenance-opened, maintenance-extended, maintenance-expired, maintenance-closed, alert, gate-rule-loss, upgrade-rolled-back, grid-lost, grid-restored, unclean-restart, battery-low, battery-forecast-low, counter-reset, firmware-task, schedule-override-started, schedule-override-ended, notice]
+          enum: [forward-mode-changed, maintenance-opened, maintenance-extended, maintenance-expired, maintenance-closed, alert, gate-rule-loss, upgrade-rolled-back, grid-lost, grid-restored, unclean-restart, battery-low, battery-forecast-low, counter-reset, firmware-task, firmware-saved, firmware-download-failed, schedule-override-started, schedule-override-ended, notice]
         detail:
           type: string
     ResyncEvent:

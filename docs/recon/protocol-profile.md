@@ -560,6 +560,10 @@ gate), so the fetch fails. After ~2 min the dongle sent the status note
 `{"msgs":"485_data_abnormal"}` (c2s). The success report presumably goes to
 `notify_url` the same way and fails too: the portal stays at "initializing".
 
+foxess-local fetches `url` itself when the task arrives and keeps the file
+once its size and CRC match (D-035, `internal/fwstore`); it never calls
+`notify_url`.
+
 **3. In-band fallback, ~5 min after the task:** the cloud pushes the file
 over this channel (all frames forwarded under the window):
 

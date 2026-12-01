@@ -20,6 +20,22 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- Firmware files are kept. When the cloud asks the inverter to update
+  its firmware, foxess-local downloads the file from the task's address
+  at once, whether the task was blocked or passed (the address dies
+  with the task, about 30 minutes later). It keeps the file once its
+  size and CRC match the task, and retries a failed download within
+  that time. A file the cloud asks for again is not downloaded twice.
+  FoxESS cloud → Firmware files lists them (expert) with a download
+  button; an installer can delete them. The notices "Firmware file
+  saved" and "Firmware file not saved" (with the reason) say how it
+  went. Files are kept until deleted, at most 256 MiB in all. The
+  download goes to public HTTPS addresses only, never the LAN or this
+  host. Nothing is sent to the inverter (D-035). API: `GET
+  /api/v1/firmware`, `GET` and `DELETE /api/v1/firmware/{id}`.
+
 ## [v0.6.0] - 2026-12-01
 
 ### Added

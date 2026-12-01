@@ -759,5 +759,16 @@
   "— a byte-exact copy of everything in the window, e.g. a firmware update, kept until you delete it": "—— 窗口内所有内容的逐字节精确副本（例如固件更新），保留至您删除为止",
   "…and every other page (still read only)": "…以及所有其他页面（仍为只读）",
   "≈ {d} of charge left at this rate": "按此速率约剩 {d} 电量",
-  "≈ {d} to full at this rate": "按此速率约 {d} 充满"
+  "≈ {d} to full at this rate": "按此速率约 {d} 充满",
+  "downloading": "正在下载",
+  "requested {time}": "请求于 {time}",
+  "{n} requests": "{n} 次请求",
+  "Firmware files": "固件文件",
+  "When the cloud asks the inverter to update its firmware, foxess-local downloads a copy of the file at once (the cloud's link expires after about 30 minutes) and keeps it here once its size and CRC match. Nothing is sent to the inverter.": "当云端要求逆变器更新固件时，foxess-local 会立即下载该文件的副本（云端链接约 30 分钟后失效），并在大小和 CRC 校验一致后保存在这里。不会向逆变器发送任何内容。",
+  "firmware saved: {name}": "固件已保存：{name}",
+  "The file is removed from this machine. Download it first if you want to keep it: the cloud's link has expired.": "该文件将从本机删除。如需保留，请先下载：云端链接已失效。",
+  "delete this firmware file?": "删除此固件文件？",
+  "firmware file deleted": "固件文件已删除",
+  "Firmware file saved": "固件文件已保存",
+  "Firmware file not saved": "固件文件未保存"
 }

@@ -15,8 +15,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -25,6 +27,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nicois/prox/pkg/capture"
@@ -34,6 +37,7 @@ import (
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/forward"
 	"foxesslocal/internal/frame"
+	"foxesslocal/internal/fwstore"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/mcp"
 	"foxesslocal/internal/notify"
@@ -90,7 +94,8 @@ func main() {
 	apiH := api.New(st, gw, maint, tok, fwd, bus, time.Now, api.WithSocEstimate(&est), api.WithInfo(api.ServerInfo{
 		Version: *version, RawHours: 72, BucketDays: 365, Settings: set,
 	}), api.WithNotifier(notifier),
-		api.WithCaptures(wincap.New(filepath.Join(dir, "captures"), 256<<20, time.Now, "devui")))
+		api.WithCaptures(wincap.New(filepath.Join(dir, "captures"), 256<<20, time.Now, "devui")),
+		api.WithFirmware(demoFirmware(filepath.Join(dir, "firmware"))))
 	go apiH.RunOverrides(context.Background())
 	go apiH.RunActiveMode(context.Background())
 	go live(st, bus, &est, func() int { return set.Get().CapacityWh })
@@ -464,4 +469,26 @@ func meter2W(m *int32) *int {
 	}
 	v := int(*m)
 	return &v
+}
+
+// demoFirmware is a firmware store holding a saved file and a failed
+// download (the fetcher serves the first and fails the second).
+func demoFirmware(dir string) *fwstore.Store {
+	img := bytes.Repeat([]byte{0xe9, 0x05, 0x02, 0x20}, 4096)
+	fs := fwstore.New(dir, time.Now, fwstore.WithFetch(func(_ context.Context, u string, _ int64) ([]byte, error) {
+		if strings.Contains(u, "gone") {
+			return nil, errors.New("fwstore: HTTP 403 Forbidden")
+		}
+		return img, nil
+	}))
+	go fs.Run(context.Background())
+	fs.Enqueue(frame.FwTask{
+		MCU: "M", Filename: "10-300-11056-39_K10_Master_V1.73.bin",
+		URL: "https://example.invalid/firmware?taskId=1", Size: len(img), CRC: int(frame.CRC16(img)),
+	})
+	fs.Enqueue(frame.FwTask{
+		MCU: "X", Filename: "app_dlesp32_v1_12_EXAMPLE.bin",
+		URL: "https://example.invalid/gone?taskId=2", Size: 1858400, CRC: 30417,
+	})
+	return fs
 }
