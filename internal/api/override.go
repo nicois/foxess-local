@@ -599,7 +599,7 @@ func (s *Server) handleOverrideDelete(w http.ResponseWriter, r *http.Request, tk
 		writeJSON(w, http.StatusOK, ScheduleOverride{})
 		return
 	}
-	if cur.HolderID != tk.ID && roleLevel[tk.Role] < rankExpert {
+	if cur.HolderID != tk.ID && writeRank(tk.Role) < rankExpert {
 		writeProblem(w, http.StatusForbidden, problem{
 			Title: titleOverrideHeld, Code: codeOverrideHeld,
 			Detail: fmt.Sprintf("%q holds the override; only its holder, an expert or an installer ends it", cur.Holder),

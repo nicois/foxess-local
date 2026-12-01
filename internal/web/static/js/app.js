@@ -36,7 +36,7 @@ const TOKEN_KEY = "fl.token";
 const IMMEDIATE_MODES = ["self-use", "feed-in"];
 const SCHED_MODES = ["self-use", "feed-in", "backup", "peak-shaving", "power-station", "force-charge", "force-discharge"];
 const FRAME_TYPES = ["telemetry-150", "keepalive-135", "snap01", "snap02", "snap04", "snap60", "snap61", "snap65", "rssi", "modbus-read", "modbus-write", "modbus-read-response", "write-ack", "registration", "firmware-metadata", "firmware-chunk", "unknown"];
-const ROLES = ["read-only", "standard", "expert", "installer"];
+const ROLES = ["read-only", "standard", "expert", "installer", "full-read-only"];
 
 // storedToken: the remembered token (this device), else this tab's.
 function storedToken() {
@@ -278,7 +278,8 @@ function enterApp() {
 
 // maybeStartSetup opens the setup wizard once per browser session for an
 // installer whose setup is not finished (F12). The UI cannot see a
-// token's role, so it asks: GET /setup answers installers only.
+// token's role, so it asks: GET /setup answers installers (and, not
+// writable, full-read-only tokens).
 async function maybeStartSetup() {
   if (S.public || routeName() === "setup") return;
   try {
@@ -287,7 +288,7 @@ async function maybeStartSetup() {
   const r = await apiFetch("/setup");
   if (!r.ok) return;
   const s = await r.json();
-  if (s.completed) return;
+  if (s.completed || s.writable === false) return; // a full-read-only token cannot finish it
   try { sessionStorage.setItem("fl.setupOffered", "1"); } catch { /* best effort */ }
   location.hash = "#/setup";
 }
@@ -2601,7 +2602,7 @@ async function renderSystem() {
     if (r.ok) setup = await r.json();
   } catch { /* the hub shows without it */ }
   const left = setup ? setup.checks.filter((c) => c.status === "fail" || c.status === "warn").length : 0;
-  const todo = setup && !setup.completed
+  const todo = setup && !setup.completed && setup.writable !== false
     ? `<ul class="hub hub-todo">${hubLink("setup", tr("Finish setting up"),
         esc(left ? tr("{n} still to do", { n: left }) : tr("everything is in place — mark it as done")), ICO.setup)}</ul>` : "";
   return `
@@ -3276,7 +3277,7 @@ async function tokensPanel() {
           <label>${esc(tr("Role"))}<select name="role">${ROLES.map((r) => `<option ${r === "standard" ? "selected" : ""}>${r}</option>`).join("")}</select></label>
         </div>
         <button type="submit" class="cmd" data-cmd="tokens">${esc(tr("Create"))}</button>
-        <p class="muted small">${esc(tr("Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). The token is shown once."))}</p>
+        <p class="muted small">${esc(tr("Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). Full-read-only sees everything an installer sees and changes nothing. The token is shown once."))}</p>
       </form>
     </details>`
     : `<p class="muted">${esc(denied?.code === "insufficient_role"

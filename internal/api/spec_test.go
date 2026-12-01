@@ -16,6 +16,9 @@ type specOp struct {
 	Summary  string           `yaml:"summary"`
 	Role     string           `yaml:"x-required-role"` //nolint:tagliatelle // the spec's own extension key
 	Security []map[string]any `yaml:"security"`
+	// FullRead marks a non-GET operation that only reads (a full-read-only
+	// token may call it).
+	FullRead bool `yaml:"x-full-read-only"` //nolint:tagliatelle // the spec's own extension key
 }
 
 // loadSpec reads api/openapi.yaml: every "METHOD /path" operation.

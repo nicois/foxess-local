@@ -118,8 +118,8 @@ func (s *Server) reportFacts() (map[string]any, error) {
 
 // reportRoutes registers the problem report and the device scan (F8).
 func (s *Server) reportRoutes(mux *http.ServeMux) {
-	s.handle(mux, "POST /api/v1/report", s.protect(RoleInstaller, s.handleReport))
-	s.handle(mux, "POST /api/v1/device-scan", s.protect(RoleInstaller, s.handleScanStart))
+	s.handle(mux, "POST /api/v1/report", s.protectRead(RoleInstaller, s.handleReport))
+	s.handle(mux, "POST /api/v1/device-scan", s.protectRead(RoleInstaller, s.handleScanStart))
 	s.handle(mux, "GET /api/v1/device-scan", s.protect(RoleInstaller, s.handleScanStatus))
 }
 

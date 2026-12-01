@@ -269,7 +269,7 @@
   "Power station": "Kraftwerk",
   "Raw messages": "Rohnachrichten",
   "Re-checked on every reading.": "Bei jedem Messwert neu geprüft.",
-  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). The token is shown once.": "read-only < standard (Betriebsmodus, Zeitplan) < expert (Zählerkompensation, Feinabstimmung) < installer (Grenzwerte, Cloud, Tokens). Das Token wird einmal angezeigt.",
+  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). Full-read-only sees everything an installer sees and changes nothing. The token is shown once.": "read-only < standard (Betriebsmodus, Zeitplan) < expert (Zählerkompensation, Feinabstimmung) < installer (Grenzwerte, Cloud, Tokens). Full-read-only sieht alles, was ein Installateur sieht, und ändert nichts. Das Token wird einmal angezeigt.",
   "Reads every register that the known maps list for this model, so a developer can check them against the inverter.": "Liest jedes Register, das die bekannten Registerkarten für dieses Modell aufführen, damit ein Entwickler sie mit dem Wechselrichter abgleichen kann.",
   "Recharge": "Erholung",
   "Record the traffic": "Datenverkehr aufzeichnen",

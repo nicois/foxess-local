@@ -78,7 +78,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request, tk Token) {
 	}
 	q := r.URL.Query()
 	source, action := q.Get("source"), q.Get("action")
-	hideCloud := roleLevel[tk.Role] < roleLevel[RoleExpert]
+	hideCloud := readRank(tk.Role) < rankExpert
 	out, err := s.auditEntries(page, source, action, hideCloud)
 	if err != nil {
 		s.internal(w, err)

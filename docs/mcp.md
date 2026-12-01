@@ -10,9 +10,10 @@ described from the API's own contract (`/api/v1/openapi.yaml`), and each
 call is that API request made with your token. Everything the API
 enforces applies unchanged:
 
-- the token's **role** (read-only < standard < expert < installer);
-- validation, and the **write budget** (at most 10 real writes per
-  setting per hour);
+- the token's **role** (read-only < standard < expert < installer; a
+  full-read-only token reads everything and writes nothing);
+- validation, and the **write budget** (per setting, by default 10 real
+  writes in a row and one more back every 6 minutes);
 - the **audit log**: every command appears under Activity with the
   token's name.
 

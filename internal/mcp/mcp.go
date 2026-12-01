@@ -50,8 +50,8 @@ const maxMessage = 1 << 20
 const instructions = `foxess-local: local monitoring and control of a FoxESS hybrid inverter.
 Power is in W: grid_w > 0 imports from the grid, < 0 exports; battery_w > 0 charges, < 0 discharges.
 Start with get_state (live values, settings, schedule). Commands are confirmed by the inverter's
-read-back and need a token with the right role; each setting allows at most 10 real writes an hour,
-so change settings deliberately, not in loops.`
+read-back and need a token with the right role; each setting has a write budget (state.write_budget:
+a few writes in a row, then one back at a time), so change settings deliberately, not in loops.`
 
 // Server is the MCP endpoint.
 type Server struct {

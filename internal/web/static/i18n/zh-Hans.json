@@ -269,7 +269,7 @@
   "Power station": "电站",
   "Raw messages": "原始消息",
   "Re-checked on every reading.": "每次读数时都会重新检查。",
-  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). The token is shown once.": "read-only < standard（工作模式、计划）< expert（电表补偿、调优）< installer（限值、云端、令牌）。令牌只显示一次。",
+  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). Full-read-only sees everything an installer sees and changes nothing. The token is shown once.": "read-only < standard（工作模式、计划）< expert（电表补偿、调优）< installer（限值、云端、令牌）。full-read-only 可查看安装人员能看到的一切，但不能更改任何内容。令牌只显示一次。",
   "Reads every register that the known maps list for this model, so a developer can check them against the inverter.": "读取已知映射表为此型号列出的每个寄存器，以便开发者与逆变器进行核对。",
   "Recharge": "恢复速度",
   "Record the traffic": "记录流量",

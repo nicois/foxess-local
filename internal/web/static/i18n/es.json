@@ -269,7 +269,7 @@
   "Power station": "Central",
   "Raw messages": "Mensajes sin procesar",
   "Re-checked on every reading.": "Se vuelve a comprobar en cada lectura.",
-  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). The token is shown once.": "read-only < standard (modo de trabajo, programación) < expert (compensación del medidor, ajuste fino) < installer (límites, nube, tokens). El token se muestra una sola vez.",
+  "Read-only < standard (work mode, schedule) < expert (meter compensation, tuning) < installer (limits, cloud, tokens). Full-read-only sees everything an installer sees and changes nothing. The token is shown once.": "read-only < standard (modo de trabajo, programación) < expert (compensación del medidor, ajuste fino) < installer (límites, nube, tokens). Full-read-only ve todo lo que ve un instalador y no cambia nada. El token se muestra una sola vez.",
   "Reads every register that the known maps list for this model, so a developer can check them against the inverter.": "Lee cada registro que los mapas conocidos enumeran para este modelo, para que un desarrollador pueda contrastarlos con el inversor.",
   "Recharge": "Recarga",
   "Record the traffic": "Grabar el tráfico",

@@ -220,7 +220,7 @@ func New(st *store.Store, gw *gateway.Gateway, maint MaintenanceState, tok *Toke
 	s.handle(mux, "GET /api/v1/history", s.protectDashboard(s.handleHistory))
 	s.handle(mux, "GET /api/v1/power/average", s.protectDashboard(s.handlePowerAverage))
 	s.commandRoutes(mux)
-	s.handle(mux, "POST /api/v1/registers/read", s.protect(RoleInstaller, s.handleRegistersRead))
+	s.handle(mux, "POST /api/v1/registers/read", s.protectRead(RoleInstaller, s.handleRegistersRead))
 	s.handle(mux, "GET /api/v1/forward-mode", s.protectDashboard(s.handleGetForwardMode))
 	s.handle(mux, "PUT /api/v1/forward-mode", s.protect(RoleInstaller, s.handlePutForwardMode))
 	s.handle(mux, "GET /api/v1/audit", s.protect(RoleReadOnly, s.handleAudit))
@@ -277,13 +277,20 @@ type handlerFunc func(w http.ResponseWriter, r *http.Request, tk Token)
 // only with [access] public_all_pages on; protectDashboard marks the
 // routes the dashboard needs.
 func (s *Server) protect(required Role, h handlerFunc) http.HandlerFunc {
-	return s.guard(required, false, h)
+	return s.guard(required, false, false, h)
+}
+
+// protectRead is a non-GET route that only reads (a register read, the
+// device scan, a problem report): a full-read-only token may call it
+// (the spec marks it x-full-read-only).
+func (s *Server) protectRead(required Role, h handlerFunc) http.HandlerFunc {
+	return s.guard(required, false, true, h)
 }
 
 // protectDashboard is a read-only route the dashboard needs: the public
 // session reaches it whenever public_read_only is on.
 func (s *Server) protectDashboard(h handlerFunc) http.HandlerFunc {
-	return s.guard(RoleReadOnly, true, h)
+	return s.guard(RoleReadOnly, true, false, h)
 }
 
 // publicAdmits reports whether a tokenless request reaches a route.
@@ -292,7 +299,10 @@ func (s *Server) publicAdmits(reqRole Role, dashboard bool) bool {
 	return reqRole == RoleReadOnly && v.PublicReadOnly && (dashboard || v.PublicAllPages)
 }
 
-func (s *Server) guard(reqRole Role, dashboard bool, h handlerFunc) http.HandlerFunc {
+// guard authenticates and checks the role. A read (a GET, or a route
+// that only reads) ranks a token by readRank, anything else by
+// writeRank: a full-read-only token passes every read and no write.
+func (s *Server) guard(reqRole Role, dashboard, reads bool, h handlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tk, ok := s.authenticate(r)
 		if !ok && s.publicAdmits(reqRole, dashboard) {
@@ -316,7 +326,11 @@ func (s *Server) guard(reqRole Role, dashboard bool, h handlerFunc) http.Handler
 			})
 			return
 		}
-		if roleLevel[tk.Role] < roleLevel[reqRole] {
+		rank := writeRank(tk.Role)
+		if reads || r.Method == http.MethodGet || r.Method == http.MethodHead {
+			rank = readRank(tk.Role)
+		}
+		if rank < roleLevel[reqRole] {
 			writeProblem(w, http.StatusForbidden, problem{
 				Title:        "Insufficient role",
 				Code:         "insufficient_role",

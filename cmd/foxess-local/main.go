@@ -356,7 +356,7 @@ func tokensCreateRun(args []string) int {
 	fs := flag.NewFlagSet("tokens create", flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultPath(), "config file")
 	name := fs.String("name", "", "token name (required; unique in the store)")
-	role := fs.String("role", "", "token role: read-only|standard|expert|installer (required; no default)")
+	role := fs.String("role", "", "token role: read-only|standard|expert|installer|full-read-only (required; no default)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

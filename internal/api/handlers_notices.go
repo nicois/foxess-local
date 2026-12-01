@@ -80,7 +80,7 @@ func (r noticeRequest) validate(tk Token) *problem {
 	switch notify.Severity(r.Severity) {
 	case notify.Info, notify.Warning:
 	case notify.Critical:
-		if roleLevel[tk.Role] < rankExpert {
+		if writeRank(tk.Role) < rankExpert {
 			return badFieldPtr("severity", "critical needs an expert or installer token")
 		}
 	default:

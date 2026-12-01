@@ -331,13 +331,18 @@ neither filtered nor served.
 - The inverter's settings live in memory with limited rewrite
   endurance, so writes are rationed (reads cost nothing): every change
   is read first and not written when the inverter already holds the
-  value; each setting accepts at most 10 real writes an hour (more is
-  refused with HTTP 429 — an automation that flips a setting every
-  minute is stopped, not obeyed); and a failing scheduled change backs
+  value; each setting has a write budget, by default 10 real writes in
+  a row and one more back every 6 minutes (more is refused with HTTP
+  429 — an automation that flips a setting every minute is stopped, not
+  obeyed; an expert can tune or reset it under Inverter → Write budget);
+  and a failing scheduled change backs
   off (30 s doubling to 15 min) and raises an alert instead of retrying
   every 30 s.
 - The web UI and API are LAN-only by default and every write needs a
   token with the right role (read-only < standard < expert < installer).
+  A `full-read-only` token reads everything an installer can (messages,
+  tokens, register reads) and changes nothing: for an assistant or a
+  support session.
 - Without a token, visitors see the dashboard only — no other pages, no
   settings. `[access] public_all_pages = true` lets them view (never
   change) the other pages too; `public_read_only = false` requires a token

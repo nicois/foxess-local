@@ -96,7 +96,7 @@ func (s *Server) settingsBody(a SettingsAdmin, tk Token) settingsView {
 	if v.CapacityWh > 0 {
 		capWh = v.CapacityWh
 	}
-	installer := roleLevel[tk.Role] >= roleLevel[RoleInstaller]
+	installer := readRank(tk.Role) >= rankInstaller
 	vals := map[string]any{
 		settings.KeyCapacityWh:       capWh,
 		settings.KeySocEstimate:      string(v.SocEstimate),
@@ -185,7 +185,7 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request, tk To
 // installerKeys: an expert changes only the tuning knobs — one installer
 // key refuses the whole body (nothing is stored).
 func installerKeys(tk Token, changes []settingChange) *problem {
-	if roleLevel[tk.Role] >= roleLevel[RoleInstaller] {
+	if writeRank(tk.Role) >= rankInstaller {
 		return nil
 	}
 	for _, c := range changes {
@@ -349,9 +349,12 @@ type Check struct {
 }
 
 type setupView struct {
-	Completed bool    `json:"completed"`
-	Checks    []Check `json:"checks"`
-	Battery   struct {
+	Completed bool `json:"completed"`
+	// Writable: the caller may finish setup (an installer; a
+	// full-read-only token sees the view but changes nothing).
+	Writable bool    `json:"writable"`
+	Checks   []Check `json:"checks"`
+	Battery  struct {
 		// Modules is the battery module count from the inverter's
 		// module snapshot (null until it arrives).
 		Modules    *int `json:"modules"`
@@ -360,7 +363,7 @@ type setupView struct {
 }
 
 // handleSetup is GET /setup (installer): the first-run checklist.
-func (s *Server) handleSetup(w http.ResponseWriter, _ *http.Request, _ Token) {
+func (s *Server) handleSetup(w http.ResponseWriter, _ *http.Request, tk Token) {
 	a, ok := s.admin(w)
 	if !ok {
 		return
@@ -375,7 +378,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, _ *http.Request, _ Token) {
 		s.internal(w, err)
 		return
 	}
-	out := setupView{Completed: a.SetupCompleted()}
+	out := setupView{Completed: a.SetupCompleted(), Writable: writeRank(tk.Role) >= rankInstaller}
 	out.Checks = s.setupChecks(st)
 	if p60, ok, err := s.st.LatestPayload(classSnap60); err == nil && ok {
 		if n := len(identity.FromSnapshots(nil, p60).BatterySNs); n > 0 {

@@ -25,12 +25,14 @@ var (
 type Role string
 
 // Token roles (the spec's hierarchy, lowest first: read-only <
-// standard < expert < installer).
+// standard < expert < installer), and full-read-only beside it: every
+// read an installer may make, no write (owner, 2026-12-01).
 const (
-	RoleReadOnly  Role = "read-only"
-	RoleStandard  Role = "standard"
-	RoleExpert    Role = "expert"
-	RoleInstaller Role = "installer"
+	RoleReadOnly     Role = "read-only"
+	RoleStandard     Role = "standard"
+	RoleExpert       Role = "expert"
+	RoleInstaller    Role = "installer"
+	RoleFullReadOnly Role = "full-read-only"
 )
 
 // Role ranks (the auth check: the token's rank must be at least the
@@ -42,13 +44,33 @@ const (
 	rankInstaller = 4
 )
 
-// roleLevel ranks the roles (the auth check: the token's level must be
-// at least the endpoint's required level).
+// roleLevel ranks the hierarchy's roles (the auth check: the token's
+// level must be at least the endpoint's required level).
 var roleLevel = map[Role]int{
 	RoleReadOnly:  rankReadOnly,
 	RoleStandard:  rankStandard,
 	RoleExpert:    rankExpert,
 	RoleInstaller: rankInstaller,
+}
+
+// knownRole reports whether r is a role a token may hold.
+func knownRole(r Role) bool { return roleLevel[r] > 0 || r == RoleFullReadOnly }
+
+// readRank is r's rank for a read: full-read-only reads as an installer.
+func readRank(r Role) int {
+	if r == RoleFullReadOnly {
+		return rankInstaller
+	}
+	return roleLevel[r]
+}
+
+// writeRank is r's rank for a write (or any other change): full-read-only
+// has none.
+func writeRank(r Role) int {
+	if r == RoleFullReadOnly {
+		return 0
+	}
+	return roleLevel[r]
 }
 
 // Token is one named credential (the backing file holds the hash
@@ -119,7 +141,7 @@ func NewTokenStore(path string, clock func() time.Time) (*TokenStore, error) {
 	}
 	for i := range f.Tokens {
 		tk := f.Tokens[i]
-		if tk.ID == "" || tk.Hash == "" || roleLevel[tk.Role] == 0 {
+		if tk.ID == "" || tk.Hash == "" || !knownRole(tk.Role) {
 			continue
 		}
 		ts.tokens[tk.ID] = tk
@@ -138,7 +160,7 @@ func (ts *TokenStore) Create(name string, role Role) (Token, string, error) {
 	if name == "" {
 		return Token{}, "", fmt.Errorf("%w: empty name", errTokenName)
 	}
-	if roleLevel[role] == 0 {
+	if !knownRole(role) {
 		return Token{}, "", fmt.Errorf("%w: %q", errUnknownRole, role)
 	}
 	for i := range ts.tokens {

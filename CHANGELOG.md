@@ -22,6 +22,15 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- A `full-read-only` token role: it reads everything an installer can
+  (the raw message log, the cloud's decisions in the audit, the token
+  list, notification targets, register reads, the device scan, problem
+  reports) and changes nothing; every write answers 403. For an
+  assistant or a support session. Create one under System → Access or
+  with `foxess-local tokens create -role full-read-only`. `GET /setup`
+  gains `writable`, and the setup wizard is not offered to a token that
+  cannot finish it.
+
 - The write budget's size and pace are settings (Inverter → Write
   budget, expert; `writes.burst` and `writes.recharge_per_hour`, also
   `[writes] burst` / `recharge_per_hour` in the config file). They apply

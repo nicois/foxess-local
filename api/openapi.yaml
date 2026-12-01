@@ -17,11 +17,18 @@ info:
     receives `403` with `code: insufficient_role` (carrying `required_role`
     and `token_role`).
 
-    - **read-only** — all reads, including the event stream.
+    - **read-only** — the everyday reads, including the event stream.
     - **standard** — battery management: work mode, scheduler.
-    - **expert** — + meter compensation.
+    - **expert** — + meter compensation, tuning, the raw message log.
     - **installer** — + power limits, forward mode, maintenance window,
       token management.
+
+    **full-read-only** stands beside the hierarchy: every read an
+    installer may make — every `GET`, and the operations marked
+    `x-full-read-only` (a register read, the device scan, a problem
+    report), which read and change nothing — and no write. Anything else
+    answers `403 insufficient_role`. It suits an assistant or a support
+    session that must see everything and must not change anything.
 
     ## Events
 
@@ -120,6 +127,7 @@ paths:
         the next problem report (`POST /report`, `register-scan.jsonl`,
         de-identified). Audited (`device-scan`).
       x-required-role: installer
+      x-full-read-only: true
       responses:
         '202':
           description: Started
@@ -170,6 +178,7 @@ paths:
         uploaded: the tester attaches the file to an issue
         (`GET /config` `issue_url`). Audited (`report-export`).
       x-required-role: installer
+      x-full-read-only: true
       requestBody:
         required: true
         content:
@@ -936,6 +945,7 @@ paths:
         with a Modbus exception, reported as 502 command_failed with the
         exception code in the detail. Audited like every command.
       x-required-role: installer
+      x-full-read-only: true
       requestBody:
         required: true
         content:
@@ -2027,7 +2037,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Named token with a role (read-only < standard < expert < installer). See `x-required-role` per operation.
+      description: Named token with a role (read-only < standard < expert < installer; full-read-only reads what an installer reads and writes nothing). See `x-required-role` per operation.
   parameters:
     From:
       name: from
@@ -2148,7 +2158,7 @@ components:
   schemas:
     Role:
       type: string
-      enum: [read-only, standard, expert, installer]
+      enum: [read-only, standard, expert, installer, full-read-only]
     State:
       type: object
       required: [ts, online, power, battery, work_mode, meter_compensation_w, limits, schedule, forward_mode, identity, energy, write_budget, present, meter2_label]
@@ -3156,9 +3166,10 @@ components:
                 enum: [ui, config, default]
     Setup:
       type: object
-      required: [completed, checks, battery]
+      required: [completed, writable, checks, battery]
       properties:
         completed: { type: boolean }
+        writable: { type: boolean, description: "The caller may finish setup (an installer; false for a full-read-only token)." }
         checks:
           type: array
           items:
