@@ -3036,6 +3036,45 @@ components:
           type: string
           enum: [yes, no, unknown, not-applicable]
           description: Whether the inverter confirmed (read-back) an allowed write.
+        operation:
+          $ref: '#/components/schemas/AuditOperation'
+        policy:
+          $ref: '#/components/schemas/AuditPolicy'
+    AuditOperation:
+      type: object
+      description: >-
+        What a cloud message attempted (cloud entries only), as stable codes
+        a client can word and translate.
+      required: [kind, target, value]
+      properties:
+        kind:
+          type: string
+          enum: [read, write, other]
+        target:
+          type: string
+          enum: [clock, work_mode, battery_currents, eps_mode, power_limit, import_limit,
+            export_limit, meter_compensation, port_limits, settings, schedule_enable, schedule,
+            schedule_groups, model, live_values, device_status, registers, handshake,
+            status_query, firmware_task, firmware_push, unknown]
+          description: >-
+            The setting or register area read or written; `registers` is an
+            unnamed area, `handshake` the cloud's reply to the inverter's
+            connection handshake, `status_query` its periodic status query.
+        value:
+          type: [string, 'null']
+          description: >-
+            The decoded value a write sets where its encoding is known (clock
+            `2026-12-02 06:42:34`, work mode `self-use` / `feed-in`, `5000 W`,
+            scheduler `on` / `off`); the register range for `registers`
+            (`40006–40025`); the file and component for `firmware_task`, the
+            image name for `firmware_push`. Null otherwise.
+    AuditPolicy:
+      type: string
+      enum: [telemetry_only, full, full_hold, window, off, unknown]
+      description: >-
+        The rule that allowed or blocked a cloud message (cloud entries only):
+        the cloud-forwarding mode, `full_hold` for a message `full` holds until
+        a maintenance window, `window` for an open maintenance window.
     MessageEntry:
       type: object
       required: [ts, dir, frame, length, hex, device, fn]

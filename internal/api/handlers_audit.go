@@ -63,6 +63,10 @@ type auditEntry struct {
 	Action     string    `json:"action"`
 	Summary    string    `json:"summary"`
 	Confirmed  string    `json:"confirmed"`
+	// Operation and Policy are set on the cloud's entries only: what the
+	// message attempted, and the rule that allowed or blocked it.
+	Operation *auditOperation `json:"operation,omitempty"`
+	Policy    *string         `json:"policy,omitempty"`
 }
 
 // handleAudit is GET /audit (spec listAudit): the merged policy
@@ -183,12 +187,15 @@ func policyEntry(action string, rec *store.FrameRecord) auditEntry {
 	if rec.Reason != "" {
 		summary += " [" + rec.Reason + "]"
 	}
+	op := describeOperation(rec)
 	return auditEntry{
 		TS:        rec.TS,
 		Source:    auditSourceCloud,
 		Action:    action,
 		Summary:   summary,
 		Confirmed: confirmed,
+		Operation: &op,
+		Policy:    policyCode(rec.Reason),
 	}
 }
 
@@ -241,7 +248,7 @@ func summarizeFrame(rec *store.FrameRecord) string {
 			return "schedule push (48010 x80)"
 		}
 		return "write (addr=" + strconv.Itoa(mb.Addr) + " x" + strconv.Itoa(mb.Count) + ")"
-	case fn03:
+	case fn03, fn04:
 		return "read (addr=" + strconv.Itoa(mb.Addr) + " x" + strconv.Itoa(mb.Count) + ")"
 	}
 	return string(rec.Class)

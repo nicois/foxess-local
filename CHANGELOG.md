@@ -36,6 +36,22 @@ version; anything else bumps the patch version.
   host. Nothing is sent to the inverter (D-035). API: `GET
   /api/v1/firmware`, `GET` and `DELETE /api/v1/firmware/{id}`.
 
+### Changed
+
+- Activity describes each cloud message in plain words: what it tried
+  to do ("Set the inverter's clock to 2026-12-02 06:42:34", "Read the
+  mode schedule", "Reply to the inverter's connection handshake") and
+  why it was allowed or blocked ("cloud forwarding is “telemetry
+  only”, which lets the cloud read the inverter but never change it").
+  The register-level text stays below it. API: `GET /api/v1/audit`
+  cloud entries carry `operation` (kind, target, decoded value) and
+  `policy`.
+
+### Fixed
+
+- A cloud read of input registers (fn04, e.g. 10110 ×28) shows in
+  Activity as "read (addr=10110 x28)", not "mbread".
+
 ## [v0.6.0] - 2026-12-01
 
 ### Added

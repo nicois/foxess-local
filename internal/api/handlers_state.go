@@ -58,6 +58,7 @@ const (
 // Modbus function codes (the command channel, profile §5).
 const (
 	fn03 = 0x03 // read holding registers
+	fn04 = 0x04 // read input registers
 	fn06 = 0x06 // write single register
 	fn10 = 0x10 // write multiple registers
 )

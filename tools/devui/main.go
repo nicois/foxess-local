@@ -258,10 +258,11 @@ func maybeSnap61(st *store.Store, t time.Time, stepS int64) {
 // devuiConn is the demo store's one connection.
 const devuiConn = "devui-1"
 
-// seedActivity seeds the Activity page: two operator actions and a
-// blocked firmware upgrade task.
+// seedActivity seeds the Activity page: two operator actions, a
+// blocked firmware upgrade task and the cloud's usual traffic.
 func seedActivity(st *store.Store, seq int, now time.Time) {
 	seedFirmwareTask(st, seq, now)
+	seedCloudTraffic(st, seq+1, now)
 	st.RecordAudit(now.Add(-40*time.Minute), "forward-mode", "→ off by installer")
 	st.RecordAudit(now.Add(-20*time.Minute), "write-override", "revoked by installer")
 }
@@ -276,6 +277,33 @@ func seedFirmwareTask(st *store.Store, seq int, now time.Time) {
 		Class: frame.KindOther, Plen: len(task), Payload: task, Decision: store.DecisionDropped,
 		Reason: "mode:telemetry_only deny:kind=other", Decoded: frame.DescribeOther(task),
 	})
+}
+
+// seedCloudTraffic records what the cloud sends in telemetry_only: a
+// clock read (allowed), a clock write and a handshake reply (blocked).
+func seedCloudTraffic(st *store.Store, seq int, now time.Time) {
+	clk := now.Add(-2 * time.Minute)
+	y, mo, d := clk.Date()
+	write := []byte{0x01, 0x10, 0x9C, 0x40, 0x00, 0x06, 0x0C}
+	for _, v := range []int{y, int(mo), d, clk.Hour(), clk.Minute(), clk.Second()} {
+		write = append(write, byte(v>>8), byte(v)) //nolint:gosec // G115: date fields fit 16 bits
+	}
+	for i, f := range []struct {
+		age      time.Duration
+		class    frame.Kind
+		p        []byte
+		decision store.Decision
+		reason   string
+	}{
+		{5 * time.Minute, frame.KindBootstrapResp, []byte{0x00, 0x01, 0x02}, store.DecisionDropped, "mode:telemetry_only deny:kind=bootstrapresp"},
+		{4 * time.Minute, frame.KindMbread, []byte{0x01, 0x03, 0x9C, 0x40, 0x00, 0x06}, store.DecisionForwarded, "mode:telemetry_only read:kind=mbread fn=0x03 addr=40000 count=6"},
+		{2 * time.Minute, frame.KindMbWrite, write, store.DecisionDropped, "mode:telemetry_only deny:kind=mbwrite fn=0x10 addr=40000 count=6"},
+	} {
+		st.RecordFrame(store.FrameRecord{
+			ConnID: devuiConn, Seq: seq + i, Dir: capture.DirS2C, TS: now.Add(-f.age),
+			Class: f.class, Plen: len(f.p), Payload: f.p, Decision: f.decision, Reason: f.reason,
+		})
+	}
 }
 
 // epsW is the simulated EPS (backup) port load (-eps).

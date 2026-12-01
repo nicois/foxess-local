@@ -1489,6 +1489,8 @@ a.badge { text-decoration: none; &:hover { text-decoration: underline; } }
   .item-main { flex: 1; min-width: 0; }
   .item-title { overflow-wrap: anywhere; }
   .item-meta { margin-top: 0.15rem; overflow-wrap: anywhere; }
+  .item-why { margin-top: 0.1rem; overflow-wrap: anywhere; }
+  .item-tech { margin-top: 0.1rem; font-size: 0.74rem; overflow-wrap: anywhere; }
   .item-mark {
     width: 8px;
     height: 8px;
