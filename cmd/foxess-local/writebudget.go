@@ -2,18 +2,18 @@ package main
 
 import (
 	"fmt"
-	"time"
 
 	"foxesslocal/internal/api"
 	"foxesslocal/internal/config"
 	"foxesslocal/internal/gateway"
 )
 
-// budgetOptions turns [writes] into the gateway's budget: per_hour for
-// every setting, per_setting overrides by feature name (an unknown name
-// is a configuration error, not a silent no-op).
+// budgetOptions turns [writes] into the gateway's budget: burst /
+// recharge_per_hour for every setting (the settings may change them
+// live: followBudgetSettings), per_setting overrides by feature name (an unknown
+// name is a configuration error, not a silent no-op).
 func budgetOptions(w config.Writes) ([]gateway.Option, error) {
-	over := map[gateway.CommandKind]int{}
+	over := map[gateway.CommandKind]gateway.BudgetRate{}
 	for name, n := range w.PerSetting {
 		k, ok := api.FeatureKind(name)
 		if !ok {
@@ -22,10 +22,16 @@ func budgetOptions(w config.Writes) ([]gateway.Option, error) {
 		if n < 0 {
 			return nil, fmt.Errorf("config: [writes.per_setting] %s must be >= 0", name)
 		}
-		over[k] = n
+		over[k] = gateway.HourlyRate(n, n)
 	}
-	if w.Hourly() < 0 {
-		return nil, fmt.Errorf("config: [writes] per_hour must be >= 0")
+	if w.BurstN() < 0 {
+		return nil, fmt.Errorf("config: [writes] burst must be >= 0")
 	}
-	return []gateway.Option{gateway.WithWriteBudget(w.Hourly(), time.Hour), gateway.WithWriteBudgetFor(over)}, nil
+	if w.RechargeHourly() < 1 {
+		return nil, fmt.Errorf("config: [writes] recharge_per_hour must be >= 1")
+	}
+	return []gateway.Option{
+		gateway.WithBudgetRate(gateway.HourlyRate(w.BurstN(), w.RechargeHourly())),
+		gateway.WithBudgetRateFor(over),
+	}, nil
 }

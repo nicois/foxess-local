@@ -450,7 +450,7 @@ function applyRoleLocks(root) {
 
 const CODE_TEXT = {
   unauthorized: () => tr("the token was rejected"),
-  write_budget: (p) => tr("too many changes to this setting in the last hour — protecting the inverter's memory; try again later") + (p.detail?.includes("next allowed at") ? ` (${tr("after {time}", { time: p.detail.replace(/.*next allowed at /, "").replace(/\)$/, "") })})` : ""),
+  write_budget: (p) => tr("this setting has used its write budget — protecting the inverter's memory; try again later") + (p.detail?.includes("next allowed at") ? ` (${tr("after {time}", { time: p.detail.replace(/.*next allowed at /, "").replace(/\)$/, "") })})` : ""),
   insufficient_space: (p) => tr("not enough free disk space for the update") + (p.detail ? ` (${p.detail.replace(/^update: [^:]*: /, "")})` : ""),
   insufficient_role: (p) => tr("requires role {need} (your token: {have})", { need: p.required_role, have: p.token_role }),
   not_found: () => tr("not found"),
@@ -532,6 +532,9 @@ document.body.addEventListener("htmx:after:request", (e) => {
   } else if (path === API + "/update/check") {
     toast(body?.available ? tr("update available: {v}", { v: body.latest }) : tr("no newer release"));
     if (body) refreshUpdateBadge(body);
+  } else if (path === API + "/write-budget/reset" && body) {
+    S.state.write_budget = body.write_budget;
+    toast(tr("write budget refilled"));
   } else if (path === API + "/write-override") {
     toast(body?.granted ? tr("untested writes enabled for this exact inverter") : tr("untested writes disabled"));
   } else if (path === API + "/config/tokens" && body) {
@@ -588,6 +591,10 @@ const CONFIRMS = {
     tr("update to {to}?", { to: elt.dataset.to ?? tr("the latest release") }),
     tr("The new version is downloaded, its signature checked, and the app restarts into it (about a minute without live data). If it fails to start, the previous version is restored automatically."),
     tr("update")),
+  budgetReset: () => confirmDlg(
+    tr("reset the write budget?"),
+    tr("Every setting may change up to its limit in a row again. The budget protects the inverter's memory: reset it only when the spent changes did not reach the inverter, or you know the extra writes are worth it."),
+    tr("reset")),
   writeOverrideRevoke: () => confirmDlg(
     tr("disable untested writes?"),
     tr("Writes return to verified-only for this inverter."),
@@ -2211,6 +2218,7 @@ const WORK_MODE_TEXT = {
 async function renderControl() {
   if (!(await loadState())) return null;
   const st = S.state;
+  const sets = await loadSettings();
   const wmOK = writable("work_mode");
   const wmBtn = (m) => {
     const active = m === st.work_mode;
@@ -2251,6 +2259,7 @@ async function renderControl() {
     </article>
 
     ${limitsPanel(st)}
+    ${writeBudgetPanel(st, sets)}
     <ul class="hub inv-links">
       ${hubLink("device", tr("About this inverter"), deviceSummary(st), ICO.device)}
       ${hubLink("quirks", tr("Inverter quirks"), esc(tr("compensate for known reading quirks")), ICO.quirks)}
@@ -3456,7 +3465,7 @@ function notifyPanel(sets) {
   return `
     <article class="panel">
       <h3>${esc(tr("Where notices go"))}</h3>
-      <p class="small">${esc(tr("Hear about a problem without this page open: the inverter offline for 10 minutes (and back), the gate losing its rules, a failed command or schedule, a write refused by the hourly limit, low disk, an upgrade rolled back, cloud-forwarding or maintenance-window changes, a lost grid, a restart after a power cut, and a low or falling battery (see Battery alerts below)."))}</p>
+      <p class="small">${esc(tr("Hear about a problem without this page open: the inverter offline for 10 minutes (and back), the gate losing its rules, a failed command or schedule, a write refused by the write budget, low disk, an upgrade rolled back, cloud-forwarding or maintenance-window changes, a lost grid, a restart after a power cut, and a low or falling battery (see Battery alerts below)."))}</p>
       ${hidden ? `<dl class="kv">${fields}</dl><p class="muted small">${esc(tr("Sign in with an installer token to change or test them."))}</p>`
         : `<div class="fields stacked-fields">${fields}</div>
       <div class="row-actions">
@@ -3466,6 +3475,67 @@ function notifyPanel(sets) {
       <p class="muted small">${esc(tr("Empty turns a target off. The URLs are kept from other users: only installers see them."))}</p>`}
     </article>`;
 }
+
+// ---------- the write budget (owner, 2026-12-01) ----------
+
+// each budgeted setting's name (the API's feature names)
+const WRITE_FEATURE_TEXT = {
+  work_mode: tr("Work mode"), schedule: tr("Schedule"), power_limits: tr("Import / export limits"),
+  current_limits: tr("Grid current limits"), meter_compensation: tr("Meter compensation"),
+  battery_currents: tr("Battery currents"), power_limit: tr("Power limit"), port_limits: tr("Grid-port limits"),
+  eps_mode: tr("EPS mode"), clock: tr("Inverter clock"),
+};
+
+// fmtEvery is a recharge interval in seconds, in words.
+function fmtEvery(sec) {
+  if (sec < 60) return tr("{n} seconds", { n: sec });
+  if (sec < 3600) return tr("{n} minutes", { n: Math.round(sec / 60) });
+  return tr("{n} hours", { n: Math.round(sec / 360) / 10 });
+}
+
+// writeBudgetPanel: how many writes each setting has left, the burst and
+// recharge knobs, and the reset (expert).
+function writeBudgetPanel(st, sets) {
+  const wb = st.write_budget ?? {};
+  const names = Object.keys(WRITE_FEATURE_TEXT).filter((k) => wb[k]);
+  const anyB = names.length > 0;
+  // only the settings that have spent writes get a row
+  const spent = names.filter((k) => wb[k].remaining < wb[k].limit);
+  const rows = spent.map((k) => {
+    const b = wb[k];
+    const next = b.next_free_at ? " · " + esc(tr("one more at {time}", { time: fmtTime(b.next_free_at) })) : "";
+    return `<div><dt>${esc(WRITE_FEATURE_TEXT[k])}</dt><dd><span class="num">${esc(tr("{left} of {limit} left", { left: b.remaining, limit: b.limit }))}</span>${next}</dd></div>`;
+  }).join("") + (spent.length < names.length
+    ? `<div><dt>${esc(spent.length ? tr("Every other setting") : tr("Every setting"))}</dt><dd>${esc(tr("nothing spent"))}</dd></div>`
+    : "");
+  // the recharge most settings have (a per-setting override may differ)
+  const counts = {};
+  for (const k of names) counts[wb[k].recharge_s] = (counts[wb[k].recharge_s] ?? 0) + 1;
+  const common = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const every = common ? fmtEvery(Number(common)) : "";
+  const lead = anyB
+    ? tr("Each change is stored in the inverter's memory, which wears out. Each setting may change up to its limit in a row; after that one more change is allowed every {every}. A change the inverter already holds costs nothing.", { every })
+    : tr("Each change is stored in the inverter's memory, which wears out. There is no limit on changes now (a limit of 0).");
+  return `<article class="panel">
+      <h3>${esc(tr("Write budget"))}</h3>
+      <p class="muted small">${esc(lead)}</p>
+      ${anyB ? `<dl class="kv">${rows}</dl>` : ""}
+      ${sets ? `<h4>${esc(tr("Limits"))} <span class="chip muted">${esc(tr("expert"))}</span></h4>
+      <div class="fields stacked-fields">${tuningFields(sets, WRITE_KEYS)}</div>` : ""}
+      <div class="row-actions">
+        ${sets ? `<button type="button" class="cmd" data-action="tuning-save">${esc(tr("Save"))}</button>` : ""}
+        <button type="button" class="ghost" data-cmd="budget-reset" data-confirm="budgetReset" hx-post="${API}/write-budget/reset" hx-swap="none">${esc(tr("Reset the budget"))}</button>
+      </div>
+    </article>`;
+}
+
+// The write budget's knobs (expert): the burst and the recharge rate.
+const WRITE_KEYS = [
+  ["writes.burst", tr("Changes in a row"), "", 0, 1000, 1,
+    tr("How many changes each setting may make back to back. 0 turns the limit off.")],
+  ["writes.recharge_per_hour", tr("Recharge"), tr("per hour"), 1, 3600, 1,
+    tr("How many changes per hour each setting gets back, one at a time.")],
+];
 
 // The adjustable knobs (owner, 2026-11-18): [key, label, unit, min, max,
 // step, help]. Storage holds the expert one; Notifications the battery
@@ -3484,19 +3554,13 @@ const ALERT_KEYS = [
   ["alerts.soc_p_value", tr("Forecast p-value"), "", 0.001, 0.5, 0.001,
     tr("How sure the forecast must be: 0.05 means 95 % confident. Smaller means fewer, later warnings.")],
 ];
-const TUNING_KEYS = [...STORAGE_KEYS, ...ALERT_KEYS];
+const TUNING_KEYS = [...STORAGE_KEYS, ...ALERT_KEYS, ...WRITE_KEYS];
 
 // tuningPanel: a set of knobs — anyone may look; saving needs an expert
 // token (the API refuses otherwise, and the toast says so).
 function tuningPanel(sets, keys, title, expert) {
   if (!sets) return "";
-  const item = (k) => sets.settings?.find((s) => s.key === k);
-  const fields = keys.map(([k, label, unit, min, max, step, help]) => {
-    const it = item(k);
-    return `<label>${esc(label)}${unit ? ` <span class="muted small">(${esc(unit)})</span>` : ""}
-      <input type="number" id="tune-${k.replace(/\./g, "-")}" value="${esc(it?.value ?? "")}" data-orig="${esc(it?.value ?? "")}" min="${min}" max="${max}" step="${step}" inputmode="decimal">
-      <span class="muted small">${esc(help)}${it?.source === "config" ? " " + esc(tr("Set in the config file; a value saved here wins.")) : ""}</span></label>`;
-  }).join("");
+  const fields = tuningFields(sets, keys);
   return `
     <article class="panel">
       <h3>${esc(title)}${expert ? ` <span class="chip muted">${esc(tr("expert"))}</span>` : ""}</h3>
@@ -3505,6 +3569,17 @@ function tuningPanel(sets, keys, title, expert) {
         <button type="button" class="cmd" data-action="tuning-save">${esc(tr("Save"))}</button>
       </div>
     </article>`;
+}
+
+// tuningFields are the knobs' inputs (tuningSave reads them by id).
+function tuningFields(sets, keys) {
+  const item = (k) => sets.settings?.find((s) => s.key === k);
+  return keys.map(([k, label, unit, min, max, step, help]) => {
+    const it = item(k);
+    return `<label>${esc(label)}${unit ? ` <span class="muted small">(${esc(unit)})</span>` : ""}
+      <input type="number" id="tune-${k.replace(/\./g, "-")}" value="${esc(it?.value ?? "")}" data-orig="${esc(it?.value ?? "")}" min="${min}" max="${max}" step="${step}" inputmode="decimal">
+      <span class="muted small">${esc(help)}${it?.source === "config" ? " " + esc(tr("Set in the config file; a value saved here wins.")) : ""}</span></label>`;
+  }).join("");
 }
 
 // tuningSave stores the knobs that changed (empty = back to the file's

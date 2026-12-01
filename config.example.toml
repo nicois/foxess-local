@@ -59,7 +59,7 @@
 # Outbound notifications (each optional; also settable in the web UI,
 # More → Settings, where a value wins over this file): the inverter
 # offline for 10 minutes and back, the gate losing its rules, a failed
-# command or schedule, a write refused by the hourly budget, low disk,
+# command or schedule, a write refused by the write budget, low disk,
 # an upgrade rolled back, maintenance-window / forward-mode changes, a
 # lost grid, a restart after a power cut, and the battery alerts
 # ([alerts]).
@@ -72,13 +72,19 @@
 
 [writes]
 # Every real write lands in the inverter's non-volatile memory, whose
-# endurance is finite. per_hour caps real writes per setting per rolling
-# hour; a write the inverter already holds costs nothing. Over the cap a
-# write is refused (HTTP 429 write_budget). per_setting overrides it by
-# the API's setting names (work_mode, schedule, power_limits,
-# current_limits, meter_compensation, battery_currents, power_limit,
-# port_limits, eps_mode); 0 leaves a setting unbudgeted.
-# per_hour = 10
+# endurance is finite. Each setting may make up to burst real writes
+# back to back (0 = no limit), then gets recharge_per_hour back an hour,
+# one at a time; a write the inverter already holds costs nothing. Over
+# the budget a write is refused (HTTP 429 write_budget). Both are also
+# settable in the web UI at expert level (Inverter → Write budget), where
+# an expert can also refill the budget. per_hour (older configs) sets
+# both. per_setting overrides a setting by the API's setting names
+# (work_mode, schedule, power_limits, current_limits,
+# meter_compensation, battery_currents, power_limit, port_limits,
+# eps_mode): n is a burst of n recharging n an hour; 0 leaves it
+# unbudgeted.
+# burst = 10
+# recharge_per_hour = 10
 # [writes.per_setting]
 # schedule = 20
 

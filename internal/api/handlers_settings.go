@@ -30,7 +30,7 @@ type SettingsAdmin interface {
 var settingsOrder = []string{
 	settings.KeyCapacityWh, settings.KeySocEstimate, settings.KeyPublicReadOnly, settings.KeyPublicAllPages, settings.KeyForwardMode,
 	settings.KeyNotifyWebhook, settings.KeyNotifyNtfy,
-	settings.KeyWriteDelay,
+	settings.KeyWriteDelay, settings.KeyWriteBurst, settings.KeyWriteRecharge,
 	settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
 	settings.KeyUpdateInterval, settings.KeyUpdatePrerelease, settings.KeyUpdateAutoApply,
 	settings.KeySiteTimeZone, settings.KeyMeter2Label,
@@ -106,6 +106,8 @@ func (s *Server) settingsBody(a SettingsAdmin, tk Token) settingsView {
 		settings.KeyNotifyWebhook:    secretValue(v.NotifyWebhook, installer),
 		settings.KeyNotifyNtfy:       secretValue(v.NotifyNtfy, installer),
 		settings.KeyWriteDelay:       int(v.WriteDelay / time.Second),
+		settings.KeyWriteBurst:       v.WriteBurst,
+		settings.KeyWriteRecharge:    v.WriteRechargePerHour,
 		settings.KeySocThreshold:     v.SocThresholdPct,
 		settings.KeySocHorizon:       int(v.SocHorizon / time.Minute),
 		settings.KeySocPValue:        v.SocPValue,
@@ -245,7 +247,7 @@ func settingValue(key string, raw json.RawMessage) (string, error) {
 			return "", fmt.Errorf("must be a whole number of Wh from 1 to %d, or null", settings.MaxCapacityWh)
 		}
 		return strconv.Itoa(n), nil
-	case settings.KeyWriteDelay, settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
+	case settings.KeyWriteDelay, settings.KeyWriteBurst, settings.KeyWriteRecharge, settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
 		settings.KeyUpdateInterval:
 		var f float64
 		if err := json.Unmarshal(raw, &f); err != nil {

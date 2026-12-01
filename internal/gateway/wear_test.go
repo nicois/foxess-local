@@ -216,26 +216,28 @@ func TestUnchangedDoesNotCount(t *testing.T) {
 
 // TestWriteBudgetView (foxess-control local backend, 2026-11-19): the
 // budget is visible per setting — limit, remaining, the window and when
-// the oldest counted write leaves it (null while the budget is full) —
+// the next write is back (null while the budget is full) —
 // limits can differ per setting, and a refusal carries the setting and
 // the next free time.
 func TestWriteBudgetView(t *testing.T) {
 	clk := &vclock{now: fixedNow()}
 	gw, _ := newWearGW(t, clk, WithSkipUnchanged(), WithWriteBudget(2, time.Hour),
-		WithWriteBudgetFor(map[CommandKind]int{KindSchedule: 5}))
+		WithBudgetRateFor(map[CommandKind]BudgetRate{KindSchedule: {Burst: 5, Recharge: 12 * time.Minute}}))
 	checkFreshBudget(t, gw.Budget())
 	first := clk.now
 	for range 2 {
 		writeWorkMode(t, gw)
 		clk.advance(time.Minute)
 	}
+	// a burst of 2 per hour recharges one write every 30 minutes: the
+	// first write's is back 30 minutes after it
 	b := gw.Budget()[KindWorkMode]
-	if b.Remaining != 0 || b.NextFree == nil || !b.NextFree.Equal(first.Add(time.Hour)) {
+	if b.Remaining != 0 || b.NextFree == nil || !b.NextFree.Equal(first.Add(30*time.Minute)) {
 		t.Fatalf("spent: %+v", b)
 	}
 	_, err := gw.Submit(context.Background(), Command{Kind: KindWorkMode, Params: map[Param]int{pMode: 0}})
 	var be *BudgetError
-	if !errors.As(err, &be) || !errors.Is(err, ErrWriteBudget) || be.Kind != KindWorkMode || be.Limit != 2 || !be.NextFree.Equal(first.Add(time.Hour)) {
+	if !errors.As(err, &be) || !errors.Is(err, ErrWriteBudget) || be.Kind != KindWorkMode || be.Limit != 2 || !be.NextFree.Equal(first.Add(30*time.Minute)) {
 		t.Fatalf("refusal: %v (%+v)", err, be)
 	}
 }

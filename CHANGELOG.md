@@ -22,6 +22,14 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- The write budget's size and pace are settings (Inverter → Write
+  budget, expert; `writes.burst` and `writes.recharge_per_hour`, also
+  `[writes] burst` / `recharge_per_hour` in the config file). They apply
+  at once. The same panel shows what each setting has left and when the
+  next write comes back. An expert can refill every setting's budget
+  with "Reset the budget" (`POST /api/v1/write-budget/reset`), which is
+  recorded in the change log.
+
 - A schedule window can have its own export limit, in any work mode,
   self-use included (Schedule → a window → Export limit; the API's
   `export_limit_w`). VPPs such as Amber use it to stop exports while
@@ -78,6 +86,15 @@ version; anything else bumps the patch version.
   within that time.
 
 ### Changed
+
+- The write budget is a token bucket. Each setting may make up to
+  `writes.burst` real writes back to back (default 10), and gets one
+  back every hour / `writes.recharge_per_hour` (default 10 an hour: one
+  every 6 minutes). Before, it allowed 10 per rolling hour and a spent
+  budget came back all at once. `[writes] per_hour` still sets both.
+  `state.write_budget` gains `recharge_s`. Its `next_free_at` is when
+  the next write comes back, and `window_s` is an empty budget's time to
+  full.
 
 - When the cloud asks the inverter to update its firmware, the notice
   (Activity → Notices, ntfy, webhook) now ends with the download

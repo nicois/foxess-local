@@ -37,7 +37,7 @@ const (
 var UISettable = append([]string{
 	"battery.capacity_wh", "battery.soc_estimate", "access.public_read_only", "access.public_all_pages", "forward.mode",
 	"notify.webhook_url", "notify.ntfy_url",
-	"store.write_delay_s",
+	"store.write_delay_s", "writes.burst", "writes.recharge_per_hour",
 	"update.check_interval_h", "update.prerelease", "update.auto_apply", "site.time_zone",
 	"site.meter2_label",
 	"alerts.soc_threshold_pct", "alerts.soc_horizon_min", "alerts.soc_p_value", "alerts.soc_window_min",
@@ -216,24 +216,46 @@ type Access struct {
 	PublicAllPages bool `toml:"public_all_pages"`
 }
 
-// Writes bounds real writes to the inverter's non-volatile memory: at most
-// PerHour per setting per rolling hour (default DefaultWritesPerHour),
-// with per-setting overrides keyed by the API's feature names
-// (work_mode, schedule, power_limits, …; 0 = unbudgeted).
+// Writes bounds real writes to the inverter's non-volatile memory, per
+// setting, as a token bucket (2026-12-01): up to Burst writes back to
+// back (0 = unbudgeted), and RechargePerHour more allowed per hour, one
+// at a time. PerHour (before 2026-12-01: n per rolling hour) sets both
+// when they are unset. PerSetting overrides a setting by the API's
+// feature names (work_mode, schedule, power_limits, …): n is a burst of
+// n recharging n per hour (0 = unbudgeted).
 type Writes struct {
-	PerHour    *int           `toml:"per_hour"`
-	PerSetting map[string]int `toml:"per_setting"`
+	PerHour         *int           `toml:"per_hour"`
+	Burst           *int           `toml:"burst"`
+	RechargePerHour *int           `toml:"recharge_per_hour"`
+	PerSetting      map[string]int `toml:"per_setting"`
 }
 
-// DefaultWritesPerHour is the default write budget per setting.
+// DefaultWritesPerHour is the default burst and recharge per setting.
 const DefaultWritesPerHour = 10
 
-// Hourly is the per-setting budget (the default when unset).
-func (w Writes) Hourly() int {
-	if w.PerHour == nil {
-		return DefaultWritesPerHour
+// BurstN is the per-setting burst (0 = unbudgeted; the default when
+// unset).
+func (w Writes) BurstN() int {
+	switch {
+	case w.Burst != nil:
+		return *w.Burst
+	case w.PerHour != nil:
+		return *w.PerHour
 	}
-	return *w.PerHour
+	return DefaultWritesPerHour
+}
+
+// RechargeHourly is how many writes per hour a setting's budget
+// recovers (the default when unset; per_hour 0 means unbudgeted, not
+// "never recharges").
+func (w Writes) RechargeHourly() int {
+	switch {
+	case w.RechargePerHour != nil:
+		return *w.RechargePerHour
+	case w.PerHour != nil && *w.PerHour > 0:
+		return *w.PerHour
+	}
+	return DefaultWritesPerHour
 }
 
 // Site is about where the inverter is.
@@ -436,14 +458,7 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("load config %s: unknown quirk %q in [quirks]", path, id)
 		}
 	}
-	for _, k := range UISettable {
-		if md.IsDefined(strings.Split(k, ".")...) {
-			if c.inFile == nil {
-				c.inFile = map[string]bool{}
-			}
-			c.inFile[k] = true
-		}
-	}
+	c.markInFile(md)
 	if err := c.applyDefaults(); err != nil {
 		return nil, err
 	}
@@ -451,6 +466,20 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// markInFile records which UISettable keys the file sets (InFile).
+func (c *Config) markInFile(md toml.MetaData) {
+	c.inFile = map[string]bool{}
+	for _, k := range UISettable {
+		if md.IsDefined(strings.Split(k, ".")...) {
+			c.inFile[k] = true
+		}
+	}
+	if md.IsDefined("writes", "per_hour") { // the legacy key sets both
+		c.inFile["writes.burst"] = true
+		c.inFile["writes.recharge_per_hour"] = true
+	}
 }
 
 // InFile reports whether the config file sets a UISettable key (else

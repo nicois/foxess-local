@@ -234,6 +234,7 @@ func New(st *store.Store, gw *gateway.Gateway, maint MaintenanceState, tok *Toke
 	s.handle(mux, "DELETE /api/v1/config/tokens/{id}", s.protect(RoleInstaller, s.handleTokenRevoke))
 	s.handle(mux, "GET /api/v1/events", s.protectDashboard(s.handleEvents))
 	s.settingsRoutes(mux)
+	s.writeBudgetRoutes(mux)
 	s.inverterSettingRoutes(mux)
 	s.mux = mux
 	return s

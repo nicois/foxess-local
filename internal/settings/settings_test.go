@@ -298,3 +298,39 @@ func TestSocEstimateMode(t *testing.T) {
 	_, err = config.Load(p)
 	assert.Error(t, err, "an unknown mode in the file")
 }
+
+// TestWriteBudgetSettings (2026-12-01): the write budget's burst and
+// recharge are expert settings — default 10 and 10 an hour, the file's
+// [writes] burst / recharge_per_hour, or the legacy per_hour for both;
+// range-checked; every hook hears a change.
+func TestWriteBudgetSettings(t *testing.T) {
+	st, cfg := setup(t, "")
+	s, err := New(st, cfg, clock)
+	require.NoError(t, err)
+	assert.Equal(t, 10, s.Get().WriteBurst)
+	assert.Equal(t, 10, s.Get().WriteRechargePerHour)
+	assert.True(t, Expert(KeyWriteBurst))
+	assert.True(t, Expert(KeyWriteRecharge))
+	var a, b []int
+	s.OnChange(func(v Values) { a = append(a, v.WriteBurst) })
+	s.OnChange(func(v Values) { b = append(b, v.WriteRechargePerHour) })
+	require.NoError(t, s.Set(KeyWriteBurst, "0", "expert")) // 0 = no limit
+	require.NoError(t, s.Set(KeyWriteRecharge, "60", "expert"))
+	assert.Equal(t, []int{0, 0}, a)
+	assert.Equal(t, []int{10, 60}, b)
+	require.Error(t, s.Set(KeyWriteBurst, "1001", "expert"))
+	require.Error(t, s.Set(KeyWriteRecharge, "0", "expert"))
+
+	st, cfg = setup(t, "[writes]\nper_hour = 4\n")
+	s, err = New(st, cfg, clock)
+	require.NoError(t, err)
+	assert.Equal(t, 4, s.Get().WriteBurst)
+	assert.Equal(t, 4, s.Get().WriteRechargePerHour)
+	assert.Equal(t, SourceFile, s.Sources()[KeyWriteBurst])
+
+	st, cfg = setup(t, "[writes]\nper_hour = 4\nburst = 20\nrecharge_per_hour = 2\n")
+	s, err = New(st, cfg, clock)
+	require.NoError(t, err)
+	assert.Equal(t, 20, s.Get().WriteBurst)
+	assert.Equal(t, 2, s.Get().WriteRechargePerHour)
+}

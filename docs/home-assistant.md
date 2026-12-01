@@ -185,7 +185,7 @@ back. The spec documents every field.
 
 The app can send its alerts to a Home Assistant **webhook trigger**: the
 inverter offline for 10 minutes, the gate losing its rules, a failed
-command or schedule, a write refused by the hourly limit, low disk, an
+command or schedule, a write refused by the write budget, low disk, an
 upgrade rolled back, and cloud-forwarding or maintenance-window changes.
 
 1. Create an automation with a **Webhook** trigger; pick a hard-to-guess
@@ -242,14 +242,18 @@ critical ones.
   booking a negative delta. Every `snapshot` event carries `energy` once
   it has been read.
 - `state.write_budget` shows, per setting, how many real writes remain
-  in the rolling hour (`limit`, `remaining`, `window_s`,
-  `next_free_at`). A write the inverter already holds costs nothing; a
+  (`remaining` of `limit`, the burst), how often one comes back
+  (`recharge_s`), when the next one does (`next_free_at`) and an empty
+  budget's time to full (`window_s`). A write the inverter already
+  holds costs nothing; a
   `PUT /schedule` costs one however many groups changed. Over the budget
   a write is refused with `429 write_budget`, carrying `setting`,
   `remaining: 0`, `next_free_at` and a `Retry-After` header. Pace
   frequent adjustments against `remaining` and keep some writes in
-  reserve for the ones that matter. The limits are configurable
-  (`[writes]` in the config file).
+  reserve for the ones that matter. The burst and the recharge are
+  settings (`writes.burst`, `writes.recharge_per_hour`; expert), and an
+  expert can refill every setting's budget
+  (`POST /api/v1/write-budget/reset`).
 - `GET /api/v1/config` includes `site_time_zone` (IANA, e.g.
   `Australia/Sydney`): the inverter's clock and schedule follow it, not
   the host's zone. `active_mode` in `/state` is null until the

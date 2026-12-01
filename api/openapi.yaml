@@ -220,6 +220,37 @@ paths:
           $ref: '#/components/responses/InvalidValue'
         '403':
           $ref: '#/components/responses/InsufficientRole'
+  /write-budget/reset:
+    post:
+      tags: [Commands]
+      operationId: resetWriteBudget
+      summary: Refill every setting's write budget
+      description: |
+        Every setting's write budget is full again at once (`remaining`
+        = `limit`), e.g. after a burst of failed attempts spent it. The
+        reset is in the change log (`GET /audit`, source = the token) and a config event
+        (section `write-budget`) carries the new budget. It sends nothing
+        to the inverter.
+      x-required-role: expert
+      responses:
+        '200':
+          description: The budget after the reset
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [write_budget]
+                properties:
+                  write_budget:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/WriteBudget'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/InsufficientRole'
+        '503':
+          description: The server runs without the command gateway (`gateway_unavailable`; tools, tests).
   /write-override:
     get:
       tags: [Commands]
@@ -1121,6 +1152,14 @@ paths:
           writes wear an SD card or eMMC far less; a power cut loses what
           waits. Commands and setting changes are always written at once.
           Applies immediately.
+        - `writes.burst` (0–1000, default 10; 0 = no limit) and
+          `writes.recharge_per_hour` (1–3600, default 10): the write
+          budget that guards the inverter's non-volatile memory. Each
+          setting may make up to `writes.burst` real writes back to back;
+          its budget then recovers `writes.recharge_per_hour` writes an
+          hour, one at a time (`State.write_budget`). Writes already spent
+          stay spent. Applies immediately; `[writes.per_setting]` in the
+          config file keeps its own rate.
         - `alerts.soc_threshold_pct` (0–95, default 20; 0 = off),
           `alerts.soc_horizon_min` (10–1440, default 120),
           `alerts.soc_p_value` (0.001–0.5, default 0.05),
@@ -1177,6 +1216,8 @@ paths:
                 notify.webhook_url: { type: [string, 'null'], maxLength: 2048 }
                 notify.ntfy_url: { type: [string, 'null'], maxLength: 2048 }
                 store.write_delay_s: { type: [integer, 'null'], minimum: 0, maximum: 900 }
+                writes.burst: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+                writes.recharge_per_hour: { type: [integer, 'null'], minimum: 1, maximum: 3600 }
                 alerts.soc_threshold_pct: { type: [integer, 'null'], minimum: 0, maximum: 95 }
                 alerts.soc_horizon_min: { type: [integer, 'null'], minimum: 10, maximum: 1440 }
                 alerts.soc_p_value: { type: [number, 'null'], minimum: 0.001, maximum: 0.5 }
@@ -2028,9 +2069,10 @@ components:
   responses:
     TooManyWrites:
       description: >-
-        The setting's write budget is spent (`write_budget`): at most
-        `limit` real writes per setting per rolling hour (`[writes]`
-        per_hour, default 10, with per-setting overrides). The Problem
+        The setting's write budget is spent (`write_budget`): each
+        setting may make up to `limit` real writes back to back, and one
+        more every `recharge_s` (`writes.burst` / `writes.recharge_per_hour`,
+        default 10 and 10 an hour, with per-setting overrides). The Problem
         names the `setting`, has `remaining: 0` and `next_free_at`; the
         `Retry-After` header gives the seconds until then. What counts is
         described under `WriteBudget`.
@@ -2366,23 +2408,27 @@ components:
     WriteBudget:
       type: object
       description: >-
-        One setting's write budget now: at most `limit` real writes per
-        rolling `window_s`. What counts: a write that reached the inverter
+        One setting's write budget now, a token bucket: up to `limit`
+        real writes back to back, and one more allowed every
+        `recharge_s`; `window_s` is an empty budget's time to full
+        (`limit` × `recharge_s`). An expert can refill every setting's
+        budget at once (`POST /write-budget/reset`). What counts: a write that reached the inverter
         counts one — a whole `PUT /schedule` is one schedule write however
         many groups changed, and a write whose read-back timed out (504,
         `applied: unknown`) counts one. A write the inverter already holds
         (not sent) and a write refused before sending count zero. Each
         counted write's config event carries the updated budget (section
         `write-budget` when nothing else changed).
-      required: [limit, remaining, window_s, next_free_at]
+      required: [limit, remaining, window_s, recharge_s, next_free_at]
       properties:
-        limit: {type: integer, description: "The configured cap ([writes] per_hour or per_setting)."}
+        limit: {type: integer, description: "The burst (the writes.burst setting, or [writes.per_setting])."}
         remaining: {type: integer, minimum: 0}
-        window_s: {type: integer, examples: [3600]}
+        window_s: {type: integer, examples: [3600], description: "An empty budget's time to full: limit × recharge_s."}
+        recharge_s: {type: integer, examples: [360], description: "One more write is allowed every recharge_s (3600 / writes.recharge_per_hour)."}
         next_free_at:
           type: [string, 'null']
           format: date-time
-          description: When the oldest counted write leaves the window (remaining goes up by one); null while remaining == limit.
+          description: When remaining next goes up by one; null while remaining == limit.
     CompatibilityReport:
       type: object
       required: [family, features]
@@ -3418,6 +3464,7 @@ components:
             - scan_running
             - scan_unavailable
             - settings_unavailable
+            - gateway_unavailable
             - too_many_streams
             - update_failed
             - update_not_available

@@ -153,13 +153,13 @@ type Gateway struct {
 
 	// wear protections (wear.go)
 	skipUnchanged bool
-	budget        int
-	budgetFor     map[CommandKind]int // per-setting overrides of budget
-	budgetWindow  time.Duration
-	// budgetMu guards written on its own: Budget is read by the observer,
-	// which the gateway calls under mu (order: mu, then budgetMu)
-	budgetMu sync.Mutex
-	written  map[CommandKind][]time.Time // real write phases per kind
+	// budgetMu guards the budget on its own: Budget is read by the
+	// observer, which the gateway calls under mu (order: mu, then
+	// budgetMu)
+	budgetMu  sync.Mutex
+	budget    BudgetRate                 // every setting's, unless overridden
+	budgetFor map[CommandKind]BudgetRate // per-setting overrides
+	debt      map[CommandKind]bucketDebt // each setting's spent writes
 }
 
 // New creates a gateway. The clock is injected (C-004); the queue TTL

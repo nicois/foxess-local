@@ -71,8 +71,8 @@ func main() {
 		go servePprof(*pprofAddr)
 	}
 
-	gw := gateway.New(dropInjector{}, time.Now)
 	set, fwd := devSettings(st, *allPages, *capacity)
+	gw := devGateway(set)
 	maint := forward.NewMaintenance(st, time.Now, func() policy.ForwardMode { m, _, _ := fwd.Get(); return m }, func(string, string) {})
 	tok, err := api.NewTokenStore(filepath.Join(dir, "tokens.json"), time.Now)
 	if err != nil {
@@ -121,6 +121,15 @@ func devSettings(st *store.Store, allPages bool, capacity int) (*settings.Settin
 	fwd := forward.New(st, time.Now, set.Get().ForwardMode)
 	fwd.OnChange(func(m policy.ForwardMode, _ string) error { return set.Persist(settings.KeyForwardMode, string(m)) })
 	return set, fwd
+}
+
+// devGateway is the gateway (nothing reaches an inverter), its write
+// budget following the settings as in the service.
+func devGateway(set *settings.Settings) *gateway.Gateway {
+	gw := gateway.New(dropInjector{}, time.Now)
+	gw.SetBudgetRate(gateway.HourlyRate(set.Get().WriteBurst, set.Get().WriteRechargePerHour))
+	set.OnChange(func(v settings.Values) { gw.SetBudgetRate(gateway.HourlyRate(v.WriteBurst, v.WriteRechargePerHour)) })
+	return gw
 }
 
 // devDir is the directory for the token store (and a seeded database):

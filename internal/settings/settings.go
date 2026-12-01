@@ -34,6 +34,8 @@ const (
 	KeyNotifyWebhook  = "notify.webhook_url"
 	KeyNotifyNtfy     = "notify.ntfy_url"
 	KeyWriteDelay     = "store.write_delay_s"
+	KeyWriteBurst     = "writes.burst"
+	KeyWriteRecharge  = "writes.recharge_per_hour"
 	KeySocThreshold   = "alerts.soc_threshold_pct"
 	KeySocHorizon     = "alerts.soc_horizon_min"
 	KeySocPValue      = "alerts.soc_p_value"
@@ -80,6 +82,8 @@ type numRange struct {
 // numeric are the numeric tuning settings and their ranges.
 var numeric = map[string]numRange{
 	KeyWriteDelay:     {0, 900, false, "seconds from 0 (at once) to 900 (15 minutes)", true},
+	KeyWriteBurst:     {0, maxWriteBurst, false, "a whole number of writes from 0 (no limit) to 1000", true},
+	KeyWriteRecharge:  {1, maxWriteRecharge, false, "writes per hour from 1 to 3600", true},
 	KeySocThreshold:   {0, 95, false, "a percentage from 0 (off) to 95", true},
 	KeySocHorizon:     {10, 1440, false, "minutes from 10 to 1440 (a day)", true},
 	KeySocPValue:      {0.001, 0.5, true, "a p-value from 0.001 to 0.5 (0.05 = 95 % confident)", true},
@@ -89,6 +93,13 @@ var numeric = map[string]numRange{
 
 // maxIntervalH bounds the release-check interval (30 days).
 const maxIntervalH = 720
+
+// The write budget's bounds: a burst (0 = no limit) and its recharge,
+// writes per hour (3600: one a second).
+const (
+	maxWriteBurst    = 1000
+	maxWriteRecharge = 3600
+)
 
 // Expert reports whether a setting is an expert-level tuning knob (an
 // expert may change it; the other settings need an installer).
@@ -113,11 +124,16 @@ type Values struct {
 	NotifyWebhook  string // "" = off
 	NotifyNtfy     string // "" = off
 
-	WriteDelay      time.Duration // records may wait this long in memory
-	SocThresholdPct int           // 0 = battery alerts off
-	SocHorizon      time.Duration
-	SocPValue       float64
-	SocWindow       time.Duration
+	WriteDelay time.Duration // records may wait this long in memory
+	// WriteBurst is each setting's write budget: up to this many real
+	// writes back to back (0 = unbudgeted), WriteRechargePerHour more
+	// allowed per hour.
+	WriteBurst           int
+	WriteRechargePerHour int
+	SocThresholdPct      int // 0 = battery alerts off
+	SocHorizon           time.Duration
+	SocPValue            float64
+	SocWindow            time.Duration
 
 	UpdateInterval   time.Duration // 0 = no scheduled release checks
 	UpdatePrerelease bool
@@ -153,23 +169,23 @@ type Settings struct {
 	mu       sync.RWMutex
 	ui       map[string]string // UI overrides
 	val      Values
-	onChange func(Values) // OnChange's hook (nil = none)
+	onChange []func(Values) // OnChange's hooks, in registration order
 }
 
 // OnChange registers f, called with the new values after each change or
-// reset (not under the lock; at most one hook).
+// reset (not under the lock; after the hooks registered before it).
 func (s *Settings) OnChange(f func(Values)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.onChange = f
+	s.onChange = append(s.onChange, f)
 }
 
-// changed calls the hook with the current values.
+// changed calls the hooks with the current values.
 func (s *Settings) changed() {
 	s.mu.RLock()
-	f, v := s.onChange, s.val
+	fs, v := s.onChange, s.val
 	s.mu.RUnlock()
-	if f != nil {
+	for _, f := range fs {
 		f(v)
 	}
 }
@@ -187,6 +203,8 @@ func New(st Store, cfg *config.Config, clock func() time.Time) (*Settings, error
 			KeyNotifyWebhook:    cfg.Notify.WebhookURL,
 			KeyNotifyNtfy:       cfg.Notify.NtfyURL,
 			KeyWriteDelay:       strconv.Itoa(cfg.Store.WriteDelay()),
+			KeyWriteBurst:       strconv.Itoa(cfg.Writes.BurstN()),
+			KeyWriteRecharge:    strconv.Itoa(cfg.Writes.RechargeHourly()),
 			KeySocThreshold:     strconv.Itoa(cfg.Alerts.Threshold()),
 			KeySocHorizon:       strconv.Itoa(cfg.Alerts.HorizonMin()),
 			KeySocPValue:        strconv.FormatFloat(cfg.Alerts.PValue(), 'g', -1, 64),
@@ -371,13 +389,15 @@ func (s *Settings) recomputeLocked() {
 	s.val = Values{
 		CapacityWh: capWh, PublicReadOnly: pro, PublicAllPages: pap, ForwardMode: policy.ForwardMode(get(KeyForwardMode)),
 		NotifyWebhook: get(KeyNotifyWebhook), NotifyNtfy: get(KeyNotifyNtfy),
-		WriteDelay:       time.Duration(num(get(KeyWriteDelay)) * float64(time.Second)),
-		SocThresholdPct:  int(num(get(KeySocThreshold))),
-		SocHorizon:       time.Duration(num(get(KeySocHorizon)) * float64(time.Minute)),
-		SocPValue:        num(get(KeySocPValue)),
-		SocWindow:        time.Duration(num(get(KeySocWindow)) * float64(time.Minute)),
-		UpdateInterval:   time.Duration(num(get(KeyUpdateInterval)) * float64(time.Hour)),
-		UpdatePrerelease: upre, UpdateAutoApply: uauto,
+		WriteDelay:           time.Duration(num(get(KeyWriteDelay)) * float64(time.Second)),
+		WriteBurst:           int(num(get(KeyWriteBurst))),
+		WriteRechargePerHour: int(num(get(KeyWriteRecharge))),
+		SocThresholdPct:      int(num(get(KeySocThreshold))),
+		SocHorizon:           time.Duration(num(get(KeySocHorizon)) * float64(time.Minute)),
+		SocPValue:            num(get(KeySocPValue)),
+		SocWindow:            time.Duration(num(get(KeySocWindow)) * float64(time.Minute)),
+		UpdateInterval:       time.Duration(num(get(KeyUpdateInterval)) * float64(time.Hour)),
+		UpdatePrerelease:     upre, UpdateAutoApply: uauto,
 		Quirks: map[string]bool{},
 	}
 	for _, q := range quirks.All() {

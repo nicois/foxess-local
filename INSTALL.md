@@ -390,7 +390,7 @@ needs attention, without the web UI open:
   discharge the forecast takes the measured discharge rate until the
   discharge is expected to end (the window's end or its cut-off), then
   the house's recent usage;
-- a failed command or schedule, a write refused by the hourly limit,
+- a failed command or schedule, a write refused by the write budget,
   low disk space;
 - the cloud-forwarding mode or a maintenance window changing;
 - the cloud asking the inverter to update its firmware: which component

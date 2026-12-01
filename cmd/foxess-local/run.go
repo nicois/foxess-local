@@ -442,6 +442,7 @@ func (h *handle) buildService(p *prox.Prox) error {
 		gateway.WithSkipUnchanged(),
 	}, budget...)
 	h.gw = gateway.New(&svcInjector{p: &svc}, h.clk, opts...)
+	h.followBudgetSettings()
 	h.capt = wincap.New(filepath.Join(h.storeDir(), "captures"),
 		int64(h.cfg.Retention.CaptureMaxMB)*diskspace.MiB, h.clk, appVersion())
 	svc = framesvc.New(p.Ladder.Hooks, h.st, h.gw, h.posture, h.clk,
@@ -1256,6 +1257,21 @@ func (h *handle) capacityWh() int {
 		return h.cfg.Battery.CapacityWh
 	}
 	return 0
+}
+
+// followBudgetSettings applies the write budget's burst and recharge
+// from the settings, now and on each change (an expert may tune them in
+// the UI; a change applies at once and is published like a write).
+func (h *handle) followBudgetSettings() {
+	if h.set == nil || h.gw == nil {
+		return
+	}
+	h.gw.SetBudgetRate(gateway.HourlyRate(h.set.Get().WriteBurst, h.set.Get().WriteRechargePerHour))
+	h.set.OnChange(func(v settings.Values) {
+		if h.gw.SetBudgetRate(gateway.HourlyRate(v.WriteBurst, v.WriteRechargePerHour)) {
+			h.publishConfig([]string{api.SectionWriteBudget})
+		}
+	})
 }
 
 // writeBudget is the gateway's budget for /state and config events.
