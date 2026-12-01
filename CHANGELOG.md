@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-01
+
 ### Added
 
 - A `full-read-only` token role: it reads everything an installer can
