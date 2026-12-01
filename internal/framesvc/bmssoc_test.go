@@ -23,6 +23,7 @@ func snap61Payload(socPct, bmsDeci uint16) []byte {
 	put(19, 0x1908, 4, bmsDeci)
 	put(18, 0x1907, 0, 685)   // remaining charge
 	put(20, 0x1879, 0, 28053) // lifetime charge in
+	put(20, 0x1879, 4, 27001) // and out
 	return p
 }
 
@@ -58,6 +59,8 @@ func TestObserverBMSSoc(t *testing.T) {
 		require.Equal(t, 685, ev.BMSRemain)
 		require.True(t, ev.BMSHasIn)
 		require.Equal(t, uint16(28053), ev.BMSChargeIn)
+		// and out, which the SoC estimate's full mode counts with (2026-12-01)
+		require.Equal(t, uint16(27001), ev.BMSChargeOut)
 
 		r.endFlow(t, fl, upCloudEnd, int64(len(regFrames(t))+len(bad)+len(good)))
 	})

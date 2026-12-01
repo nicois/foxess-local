@@ -121,6 +121,17 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- The SoC estimate's `full` mode no longer drifts several percent from
+  the battery over a day without a full charge. It counted the
+  inverter's battery-power reading, which overstates a slow discharge
+  and understates charging: on 2026-11-30 it ended 7.25 % below the
+  battery's own figure. Where the battery's snapshot carries its charge
+  counters (the KH10), `full` now counts the charge the battery itself
+  measured between snapshots (the largest gap that day: 2.25 %); the
+  battery-power reading only fills in the ~5 minutes between them. It
+  still ignores the battery's sudden SoC corrections. The percent per
+  counter step is learnt from the battery's own SoC.
+
 - The Home figure no longer reads up to a few hundred watts more than
   the inverter's output plus the grid (issue #3). With little or no
   solar (evenings, nights, a force discharge) the inverter's own

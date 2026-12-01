@@ -174,3 +174,99 @@ func TestFullSeed(t *testing.T) {
 	f.Anchor(t0.Add(time.Second), 500)
 	near(t, "follow ignores a seed", f.Observe(t0.Add(5*time.Second), 50, 0, capWh), 50)
 }
+
+// snapAt is a snapshot with the battery's lifetime charge counters
+// (snap61 1879: in, out).
+func snapAt(deci int, in, out uint16) Snap {
+	return Snap{DeciPct: deci, In: in, Out: out, HasCounters: true}
+}
+
+// TestFullCountsCounters (2026-12-01): with the battery's lifetime
+// charge counters, full counts the charge the battery itself measured
+// between snapshots, not the inverter's battery power — which over-reads
+// a slow discharge and under-reads charging (profile §5 31022): over a
+// day of each the count was 7 % below the battery's figure. The
+// battery's SoC (here far off) is still not followed.
+func TestFullCountsCounters(t *testing.T) {
+	var e Estimator
+	e.SetMode(Full)
+	e.AnchorSnap(t0, snapAt(600, 1000, 2000))
+	run(&e, t0, 5*time.Minute, 60, -800) // the inverter says 800 W out
+	e.AnchorSnap(t0.Add(5*time.Minute+time.Second), snapAt(450, 1000, 2010))
+	got := e.Observe(t0.Add(5*time.Minute+5*time.Second), 60, 0, capWh)
+	near(t, "10 counts out", got, 60-10*pctPerCount)
+	// charging: the counters again, not the inverter's 1 kW
+	run(&e, t0.Add(5*time.Minute+5*time.Second), 5*time.Minute, 60, 1000)
+	e.AnchorSnap(t0.Add(10*time.Minute+6*time.Second), snapAt(450, 1030, 2012))
+	got = e.Observe(t0.Add(10*time.Minute+10*time.Second), 60, 0, capWh)
+	near(t, "then 30 in, 2 out", got, 60-10*pctPerCount+28*pctPerCount)
+}
+
+// TestFullCountersAcrossGap: the counters carry the charge through a
+// gap in the readings (the inverter's power in it is unknown), and
+// through the u16 counters wrapping.
+func TestFullCountersAcrossGap(t *testing.T) {
+	var e Estimator
+	e.SetMode(Full)
+	e.AnchorSnap(t0, snapAt(800, 65530, 100))
+	run(&e, t0, time.Minute, 80, 0)
+	e.AnchorSnap(t0.Add(30*time.Minute), snapAt(800, 4, 100)) // +10 in, wrapped
+	got := e.Observe(t0.Add(30*time.Minute+5*time.Second), 80, 0, capWh)
+	near(t, "10 counts in across the gap and the wrap", got, 80+10*pctPerCount)
+}
+
+// TestFullCountersAtFull: the battery's 100 % is the new base; counting
+// continues from it.
+func TestFullCountersAtFull(t *testing.T) {
+	var e Estimator
+	e.SetMode(Full)
+	e.AnchorSnap(t0, snapAt(900, 500, 500))
+	run(&e, t0, time.Minute, 90, 0)
+	e.AnchorSnap(t0.Add(time.Minute+time.Second), snapAt(1000, 590, 500))
+	near(t, "full", e.Observe(t0.Add(time.Minute+5*time.Second), 99, 0, capWh), 100)
+	e.AnchorSnap(t0.Add(6*time.Minute), snapAt(985, 590, 520))
+	near(t, "20 out of full", e.Observe(t0.Add(6*time.Minute+5*time.Second), 99, 0, capWh), 100-20*pctPerCount)
+}
+
+// TestFollowIgnoresCounters: follow takes the battery's figure; the
+// counters change nothing.
+func TestFollowIgnoresCounters(t *testing.T) {
+	var e Estimator
+	e.AnchorSnap(t0, snapAt(600, 1000, 2000))
+	run(&e, t0, time.Minute, 60, 0)
+	e.AnchorSnap(t0.Add(time.Minute+time.Second), snapAt(580, 1000, 2050))
+	near(t, "follow", e.Observe(t0.Add(time.Minute+5*time.Second), 58, 0, capWh), 58)
+}
+
+// TestLearnsCountScale: the percent per counter step is learnt from the
+// battery's own SoC across snapshots (it depends on the pack); a
+// correction — the SoC moving far from what the counters say — is not
+// learnt from.
+func TestLearnsCountScale(t *testing.T) {
+	var e Estimator
+	e.SetMode(Full)
+	at := t0
+	deci, out := 900, uint16(1000)
+	for range 60 { // 5 h of a 5 kW discharge: 30 counts and 2.7 % per snapshot
+		e.AnchorSnap(at, snapAt(deci, 0, out))
+		at, deci, out = at.Add(5*time.Minute), deci-27, out+30
+	}
+	if k := e.Learned().Counter.PctPerCount(); math.Abs(k-0.09) > 0.001 {
+		t.Fatalf("learnt %.4f %%/count, want ≈ 0.09", k)
+	}
+	before := e.Learned().Counter
+	e.AnchorSnap(at, snapAt(deci-130, 0, out+2)) // a −13 % correction
+	if e.Learned().Counter != before {
+		t.Fatalf("learnt from a correction: %+v → %+v", before, e.Learned().Counter)
+	}
+}
+
+// TestRestoreCountScale: the learnt scale is kept across restarts; an
+// implausible one is dropped.
+func TestRestoreCountScale(t *testing.T) {
+	var e Estimator
+	e.Restore(Learned{Counter: CountScale{Num: 100, Den: 1000}})
+	near(t, "restored", e.Learned().Counter.PctPerCount(), (100+countPrior*pctPerCount)/(1000+countPrior))
+	e.Restore(Learned{Counter: CountScale{Num: -5, Den: 1000}})
+	near(t, "implausible: the default", e.Learned().Counter.PctPerCount(), pctPerCount)
+}

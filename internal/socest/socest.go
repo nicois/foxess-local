@@ -35,6 +35,18 @@
 // each snapshot's figure at once (what the cloud shows), Ease glides to
 // it, and Full counts energy from the battery's first figure, taking
 // its figure again only when it reports 100 %.
+//
+// Full counts with the battery's own lifetime charge counters (snap61
+// 1879, in and out) where the snapshots carry them (2026-12-01): each
+// snapshot sets the estimate to the one at the previous snapshot plus
+// the net count since, and the inverter's battery power only fills in
+// between snapshots. That power over-reads a slow discharge and
+// under-reads charging (profile §5 31022): counting it, the estimate
+// ended a day of each 7 % below the battery's figure. The counters do
+// not move with the BMS's SoC corrections (its remaining charge 1907
+// does), so Full still ignores those. The percent per count depends on
+// the pack; it is learnt from the battery's SoC across snapshots
+// (CountScale), leaving out the intervals a correction falls in.
 package socest
 
 import (
@@ -81,6 +93,27 @@ const (
 	seedMaxAge = 10 * time.Minute
 	// fullDeci: the snapshot's figure for a full battery (0.1 %).
 	fullDeci = 1000
+
+	// pctPerCount: the battery's SoC per step of its charge counters
+	// before one is learnt (the KH10's EQ4800-L9: 0.107 on 2026-11-20,
+	// 0.106 on 2026-12-01, charging and discharging alike).
+	pctPerCount = 0.106
+	// countPrior: the weight of pctPerCount in the learnt scale, in
+	// counts² (a 5-minute snapshot interval of a 5 kW discharge is ~30
+	// counts, 900).
+	countPrior = 500
+	// countDenMax: past this the learnt sums are halved, so a pack that
+	// changes is followed.
+	countDenMax = 1e5
+	// countTol / countTolRel: an interval whose SoC change is further
+	// than this from what the counters say (%, or as a share of it) is a
+	// correction, not learnt from.
+	countTol, countTolRel = 0.5, 0.75
+	// countStepMax: a counter step larger than this between snapshots is
+	// not a count (a reset, another battery): the base starts over.
+	countStepMax = 5000
+	// pctPerCountMin / Max bound a plausible learnt scale.
+	pctPerCountMin, pctPerCountMax = 0.02, 0.5
 )
 
 // Mode is what the estimate makes of the battery's own SoC.
@@ -125,10 +158,48 @@ type Dir struct {
 // Ready reports whether it applies (enough intervals).
 func (d Dir) Ready() bool { return d.N >= minObs && d.WhPerPct > 0 }
 
-// Learned is the energy per percent, charging and discharging.
+// Learned is the energy per percent, charging and discharging, and the
+// percent per step of the battery's charge counters.
 type Learned struct {
-	Charging    Dir `json:"charging"`
-	Discharging Dir `json:"discharging"`
+	Charging    Dir        `json:"charging"`
+	Discharging Dir        `json:"discharging"`
+	Counter     CountScale `json:"counter"`
+}
+
+// CountScale is the percent per counter step, fitted through the origin
+// over snapshot intervals: Σ ΔSoC·Δcount and Σ Δcount² (pctPerCount
+// weighs in as countPrior).
+type CountScale struct {
+	Num float64 `json:"num"`
+	Den float64 `json:"den"`
+}
+
+// PctPerCount is the scale to count with.
+func (c CountScale) PctPerCount() float64 {
+	return (c.Num + countPrior*pctPerCount) / (c.Den + countPrior)
+}
+
+// Snap is one battery snapshot: the BMS's SoC (0.1 %) and, where
+// HasCounters, its lifetime charge in and out (u16, wrapping).
+type Snap struct {
+	DeciPct     int
+	In, Out     uint16
+	HasCounters bool
+}
+
+// countBase is where Full counts from: the counters at a snapshot and
+// the estimate there.
+type countBase struct {
+	ok      bool
+	in, out uint16
+	pct     float64
+}
+
+// netSince is the net count (in − out) from b to s; ok is false for a
+// step too large to be a count.
+func netSince(b countBase, s Snap) (int, bool) {
+	in, out := int(s.In-b.in), int(s.Out-b.out)
+	return in - out, in <= countStepMax && out <= countStepMax
 }
 
 // span is the interval since the last single-step tick.
@@ -163,6 +234,12 @@ type Estimator struct {
 	// restart (seedAt zero = none).
 	seedPct float64
 	seedAt  time.Time
+
+	// cnt: Full's counting base (ok false: none yet); prev: the previous
+	// snapshot, which the counter scale is learnt against.
+	cnt    countBase
+	prev   Snap
+	prevAt time.Time
 }
 
 // SetMode sets what the estimate makes of the battery's figure (an
@@ -174,7 +251,7 @@ func (e *Estimator) SetMode(m Mode) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if m != e.curMode() {
-		e.ease = 0
+		e.ease, e.cnt = 0, countBase{}
 	}
 	e.mode = m
 }
@@ -202,26 +279,75 @@ func (e *Estimator) Seed(at time.Time, pct float64) {
 	e.seedPct, e.seedAt = pct, at
 }
 
-// Anchor takes the BMS's SoC from a snapshot (0.1 %): it becomes the
-// estimate, from which the next readings integrate.
-// Ease makes it the target instead; Full takes it only at 100 % or as
-// its starting point.
+// Anchor takes the BMS's SoC from a snapshot (0.1 %) without its
+// charge counters (AnchorSnap).
 func (e *Estimator) Anchor(at time.Time, deciPct int) {
+	e.AnchorSnap(at, Snap{DeciPct: deciPct})
+}
+
+// AnchorSnap takes a battery snapshot: its SoC becomes the estimate,
+// from which the next readings integrate. Ease makes it the target
+// instead; Full takes it only at 100 % or as its starting point, and
+// otherwise counts the charge since the last snapshot with the
+// counters.
+func (e *Estimator) AnchorSnap(at time.Time, s Snap) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.anchorPct, e.anchorAt = float64(deciPct)/deciPerPct, at
+	e.learnCounts(at, s)
+	e.anchorPct, e.anchorAt = float64(s.DeciPct)/deciPerPct, at
 	if !e.have {
-		return // the first reading starts from it
+		// the first reading starts from it; Full counts from there
+		e.cnt = countBase{ok: s.HasCounters, in: s.In, out: s.Out}
+		return
 	}
 	switch e.curMode() {
 	case Ease:
 		e.ease = e.anchorPct - e.last.Pct
 	case Full:
-		if deciPct >= fullDeci || !e.based {
-			e.last.Pct, e.based = e.anchorPct, true
-		}
+		e.fullSnap(s)
 	case Follow:
 		e.last.Pct, e.based = e.anchorPct, true
+	}
+}
+
+// fullSnap is Full's step at a snapshot: the battery's figure at 100 %
+// or as the start, else the count since the base.
+func (e *Estimator) fullSnap(s Snap) {
+	if s.DeciPct >= fullDeci || !e.based {
+		e.last.Pct, e.based = e.anchorPct, true
+	} else if d, ok := netSince(e.cnt, s); e.cnt.ok && s.HasCounters && ok {
+		e.last.Pct = min(max(e.cnt.pct+float64(d)*e.learn.Counter.PctPerCount(), 0), pctMax)
+	}
+	e.cnt = countBase{ok: s.HasCounters, in: s.In, out: s.Out, pct: e.last.Pct}
+}
+
+// learnCounts fits the counter scale on the interval since the previous
+// snapshot: both with counters, close enough together, neither at the
+// SoC's ends (a full battery's SoC stays at 100 % while the counters
+// still move), and the SoC change near what the counters say (else a
+// correction falls in it).
+func (e *Estimator) learnCounts(at time.Time, s Snap) {
+	p, pAt := e.prev, e.prevAt
+	e.prev, e.prevAt = s, at
+	if !s.HasCounters || !p.HasCounters || pAt.IsZero() || at.Sub(pAt) > anchorMaxAge || at.Sub(pAt) <= 0 {
+		return
+	}
+	if s.DeciPct >= fullDeci || p.DeciPct >= fullDeci || s.DeciPct <= 0 || p.DeciPct <= 0 {
+		return
+	}
+	n, ok := netSince(countBase{in: p.In, out: p.Out}, s)
+	if !ok || n == 0 {
+		return
+	}
+	c := &e.learn.Counter
+	dSoc, want := float64(s.DeciPct-p.DeciPct)/deciPerPct, float64(n)*c.PctPerCount()
+	if math.Abs(dSoc-want) > max(countTol, countTolRel*math.Abs(want)) {
+		return
+	}
+	c.Num += dSoc * float64(n)
+	c.Den += float64(n * n)
+	if c.Den > countDenMax {
+		c.Num, c.Den = c.Num/2, c.Den/2
 	}
 }
 
@@ -248,10 +374,14 @@ func (e *Estimator) Observe(now time.Time, raw, battW, capWh int) float64 {
 	switch {
 	case full && !fresh && raw >= pctMax:
 		est, e.based = pctMax, true // no snapshots (another model): the reported full
+		e.cnt = countBase{}         // the next snapshot counts from here
 	case !fresh && !full:
 		est = min(max(est, float64(raw)-deadBand), float64(raw)+deadBand)
 	}
 	est = min(max(est, 0), pctMax)
+	if !e.have {
+		e.cnt.pct = est // a snapshot before the first reading: the base is where it starts
+	}
 	e.have, e.ok = true, capWh > 0
 	e.last, e.lastW = Reading{Raw: raw, Pct: est, At: now}, battW
 	return est
@@ -385,6 +515,10 @@ func (e *Estimator) Restore(l Learned) {
 		if d.N < 0 || !(d.WhPerPct > 0) || math.IsInf(d.WhPerPct, 0) {
 			*d = Dir{}
 		}
+	}
+	if c := l.Counter; c.Num < 0 || c.Den < 0 || math.IsNaN(c.Num) || math.IsInf(c.Den, 0) || math.IsInf(c.Num, 0) ||
+		c.PctPerCount() < pctPerCountMin || c.PctPerCount() > pctPerCountMax {
+		l.Counter = CountScale{}
 	}
 	e.learn = l
 }

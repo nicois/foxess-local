@@ -529,7 +529,8 @@ func (s *Service) observeC2S(connID string, kind frame.Kind, payload []byte, now
 		if snap, err := frame.ParseSnap61(payload); err == nil && snap.HasBMSSoc {
 			s.observe(Event{
 				Kind: EventBMSSoc, ConnID: connID, TS: now, BMSSocDeciPct: int(snap.BMSSocDeciPct),
-				BMSRemain: int(snap.EnergyUnits), BMSChargeIn: snap.ChargeIn, BMSHasIn: snap.HasCounters,
+				BMSRemain: int(snap.EnergyUnits), BMSChargeIn: snap.ChargeIn, BMSChargeOut: snap.ChargeOut,
+				BMSHasIn: snap.HasCounters,
 			})
 		}
 	}

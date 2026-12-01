@@ -151,7 +151,7 @@ func TestSocWatchAnchorAndStore(t *testing.T) {
 		return h.socSample("c1", ts, frame.Tele{Soc: 68})
 	}
 	sample(now)
-	h.anchorSoc(now.Add(time.Second), 669)
+	h.anchorSoc(now.Add(time.Second), socest.Snap{DeciPct: 669})
 	est := sample(now.Add(5 * time.Second))
 	if est == nil || *est != 66.9 {
 		t.Fatalf("anchored estimate %v, want 66.90", est)
@@ -260,18 +260,18 @@ func TestSocWatchMode(t *testing.T) {
 
 	h := &handle{bus: api.NewBus(), set: set, st: st}
 	h.restoreSocSeed(now)
-	h.anchorSoc(now.Add(-time.Second), 500) // the battery says 50.0
+	h.anchorSoc(now.Add(-time.Second), socest.Snap{DeciPct: 500}) // the battery says 50.0
 	if est := h.socSample("c1", now, frame.Tele{Soc: 50}); est == nil || *est != 63.4 {
 		t.Fatalf("restarted estimate %v, want the stored 63.40", est)
 	}
-	h.anchorSoc(now.Add(2*time.Second), 520)
+	h.anchorSoc(now.Add(2*time.Second), socest.Snap{DeciPct: 520})
 	if est := h.socSample("c1", now.Add(5*time.Second), frame.Tele{Soc: 50}); est == nil || *est != 63.4 {
 		t.Fatalf("full moved with a snapshot: %v", est)
 	}
 	if err := set.Set(settings.KeySocEstimate, "follow", "test"); err != nil {
 		t.Fatal(err)
 	}
-	h.anchorSoc(now.Add(7*time.Second), 520)
+	h.anchorSoc(now.Add(7*time.Second), socest.Snap{DeciPct: 520})
 	if est := h.socSample("c1", now.Add(10*time.Second), frame.Tele{Soc: 50}); est == nil || *est != 52 {
 		t.Fatalf("follow after the change: %v, want 52.00", est)
 	}

@@ -94,11 +94,12 @@ const (
 	pctPerUnit  = 100
 )
 
-// anchorSoc takes the BMS's SoC (0.1 %) from a snapshot: what the
-// estimate makes of it is the battery.soc_estimate setting's (D-028).
-func (h *handle) anchorSoc(at time.Time, deciPct int) {
+// anchorSoc takes a battery snapshot (the BMS's SoC, 0.1 %, and its
+// charge counters): what the estimate makes of it is the
+// battery.soc_estimate setting's (D-028).
+func (h *handle) anchorSoc(at time.Time, s socest.Snap) {
 	h.applySocMode()
-	h.soc.est.Anchor(at, deciPct)
+	h.soc.est.AnchorSnap(at, s)
 }
 
 // applySocMode sets the estimate's mode from the settings (a change

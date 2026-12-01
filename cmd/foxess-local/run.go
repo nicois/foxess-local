@@ -47,6 +47,7 @@ import (
 	"foxesslocal/internal/settings"
 	"foxesslocal/internal/sim"
 	"foxesslocal/internal/siteclock"
+	"foxesslocal/internal/socest"
 	"foxesslocal/internal/store"
 	"foxesslocal/internal/update"
 	"foxesslocal/internal/web"
@@ -879,7 +880,9 @@ func (h *handle) svcObs(ev framesvc.Event) {
 	case framesvc.EventFirmwareTask:
 		h.bus.PublishSystem(firmwareTaskEvent(ev))
 	case framesvc.EventBMSSoc:
-		h.anchorSoc(ev.TS, ev.BMSSocDeciPct)
+		h.anchorSoc(ev.TS, socest.Snap{
+			DeciPct: ev.BMSSocDeciPct, In: ev.BMSChargeIn, Out: ev.BMSChargeOut, HasCounters: ev.BMSHasIn,
+		})
 		h.fullChargeSnap(ev)
 	}
 }
