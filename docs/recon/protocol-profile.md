@@ -487,13 +487,15 @@ and **31039 ×16** (fn03).
 | 31028 | BMS connected | | 1 | |
 | 31049:31050 | grid CT (s32 hi:lo) | 1 W, + = import | −76 W (export) | `grid_w` |
 | 31051:31052 | second CT (meter 2; the cloud's "Gen Load", shown as "3rd Solar") (s32 hi:lo) | 1 W, − = into the site | 0 here (no second CT); −1327 W on another KH10 with AC-coupled solar (fw 1.60; the cloud showed Gen Load 1330 W) | `meter2_w` (issue #2). **31053 counts it**: load ≈ 31045 + grid − meter 2. On that site's two bundles (fw 1.60 and 1.73, 3,700 polls) the balance without it is out by a median 949 / 495 W (p90 1.45 kW), with it 114 / 150 W. Reading 31052 alone as s16 is the same below 32 kW. |
-| 31053:31054 | household load (s32 hi:lo) | 1 W | 4326 W | `load_w` |
+| 31053:31054 | household load (s32 hi:lo) | 1 W | 4326 W | `load_register_w`. **Reads high with little solar** (issue #3; two KH10 fw 1.73 bundles, 2026-11-29 and 12-01, ~21,000 polls): load − (31045 + grid − meter 2) is ~0 W with PV above ~400 W, then rises as PV falls: ~105 W at 0.5 kW output and ~165 W at 2.0 kW with PV ≈ 0, 250–360 W during a 5–9 kW force discharge. 31045 still matches 31008 and 31006 × 31007 then (within 0–7 W at high power), so the register is the one that drifts — perhaps computed from the DC side when PV cannot carry the inverter (hypothesis). `load_w` is therefore the balance 31045 + grid − meter 2. The 150 B frame's load is this register, and it derives AC output = load − grid and battery = PV − AC from it, which is why the cloud's figures always balance (with no visible loss after dark). |
 
 **Identities**: these are measured values, not the cloud model behind
 the 150 B frame, so `acport = pv − batt` does **not** hold (4698 vs
 4398 W: ~300 W DC→AC conversion loss) and neither does the old panel
 identity. The measured balance that holds is **load ≈ ac_port + grid**
-(4398 − 76 = 4322 vs 4326 W). The telemetry row's identity-delta
+(4398 − 76 = 4322 vs 4326 W) — while the PV carries the inverter;
+with little PV the load register reads high (31053 row), so `load_w`
+is the balance itself. The telemetry row's identity-delta
 columns therefore carry the losses instead of ~0.
 
 **Lifetime energy totals — 32000 ×24** (holding, fn03; foxess_modbus

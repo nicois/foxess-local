@@ -123,6 +123,13 @@ func (r KHRealtime) PVW() int32 {
 // /state fields and SSE event as the cloud-era 5 s frame. These are
 // measured values, so the identity deltas carry the conversion losses
 // (~300 W at 4.7 kW PV) instead of the cloud model's ~0.
+//
+// The household load is the measured balance AC output + grid − meter 2
+// (issue #3). The load register (31053) agrees with it while the solar
+// covers the inverter's own needs, but with less than ~400 W of solar it
+// reads 100–360 W above it (two KH10s, fw 1.73, 2026-11-29/12-01), while
+// the AC output still matches the inverter's V × I (31006 × 31007) and
+// 31008. The register stays alongside (HausReg).
 func (r KHRealtime) Tele() Tele {
 	// a negative total is the strings' standby draw at dawn and dusk (a
 	// few W), not generation: solar is reported as 0 then (the raw
@@ -134,16 +141,25 @@ func (r KHRealtime) Tele() Tele {
 		soc = 0
 	}
 	m2 := r.Meter2W
+	reg := r.LoadW
+	haus := LoadBalance(r.InverterW, r.GridW, m2)
 	return Tele{
-		Meter2: &m2,
-		Sol:    sol, Grid: r.GridW, Haus: r.LoadW, Acport: r.InverterW, Batt: r.BatteryW, Eps: r.EpsW,
+		Meter2: &m2, HausReg: &reg,
+		Sol: sol, Grid: r.GridW, Haus: haus, Acport: r.InverterW, Batt: r.BatteryW, Eps: r.EpsW,
 		InvState: &st,
 		Temps: &Temps{
 			BattDeciC: r.BatteryDeciC, InvDeciC: r.InverterDeciC, AmbDeciC: r.AmbientDeciC,
 			BMSChargeDeciA: r.BMSChargeDeciA,
 		},
 		Soc:      byte(soc),
-		IDGrid:   int(r.GridW - (r.LoadW + r.BatteryW - sol)),
+		IDGrid:   int(r.GridW - (haus + r.BatteryW - sol)),
 		IDAcport: int(r.InverterW - (sol - r.BatteryW)),
 	}
+}
+
+// LoadBalance is the household load as the measured balance: the
+// inverter's AC output (backup port included) plus grid import, minus
+// meter 2 (− = into the site, so power it brings in adds to the load).
+func LoadBalance(acW, gridW, meter2W int32) int32 {
+	return acW + gridW - meter2W
 }

@@ -2494,7 +2494,20 @@ components:
         load_w:
           type: integer
           format: int32
-          description: Household load, positive.
+          description: >-
+            Household load, positive. From the register poll it is the
+            measured balance ac_port_w + grid_w − meter2_w (issue #3); on
+            the cloud-era 150 B frame, the frame's own figure.
+        load_register_w:
+          type: [integer, 'null']
+          format: int32
+          description: >-
+            The inverter's own household-load register (KH 31053). With
+            little or no solar it reads 100–360 W above the measured
+            balance (load_w) while ac_port_w still matches the inverter's
+            V × I (issue #3); kept for diagnosis. Null when the reading
+            has none (the cloud-era 150 B frame, a restart before the
+            next poll).
         ac_port_w:
           type: integer
           format: int32
@@ -2518,8 +2531,8 @@ components:
           description: >-
             The second CT (meter 2; the cloud's "Gen Load"), negative =
             power into the site (AC-coupled solar or a generator,
-            State.meter2_label). load_w already counts it: load_w ≈
-            ac_port_w + grid_w − meter2_w (KH, issue #2). Null when the
+            State.meter2_label). load_w already counts it: load_w =
+            ac_port_w + grid_w − meter2_w (KH, issues #2 and #3). Null when the
             reading has none (the cloud-era 150 B frame).
     Battery:
       type: object

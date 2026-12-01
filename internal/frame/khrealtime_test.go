@@ -64,13 +64,48 @@ func TestKHRealtimeTele(t *testing.T) {
 		t.Fatal(err)
 	}
 	tl := r.Tele()
-	if tl.Sol != 4726 || tl.Grid != -76 || tl.Haus != 4326 || tl.Acport != 4398 || tl.Batt != 28 || tl.Soc != 100 {
+	// the load is the measured balance AC output + grid (issue #3), not
+	// the load register (4326 here)
+	if tl.Sol != 4726 || tl.Grid != -76 || tl.Haus != 4322 || tl.Acport != 4398 || tl.Batt != 28 || tl.Soc != 100 {
 		t.Fatalf("tele: %+v", tl)
+	}
+	if tl.HausReg == nil || *tl.HausReg != 4326 {
+		t.Fatalf("load register %v, want 4326", tl.HausReg)
 	}
 	// Measured values, not the cloud model: the identity deltas carry the
 	// conversion losses instead of ~0.
-	if tl.IDGrid != -76-(4326+28-4726) || tl.IDAcport != 4398-(4726-28) {
+	if tl.IDGrid != -76-(4322+28-4726) || tl.IDAcport != 4398-(4726-28) {
 		t.Errorf("identity deltas: grid %d acport %d", tl.IDGrid, tl.IDAcport)
+	}
+}
+
+// TestKHRealtimeLoadFromBalance (issue #3): with little or no solar the
+// load register (31053) reads 100–360 W above AC output + grid − meter 2,
+// while the AC output agrees with the inverter's own V × I. The
+// household load is the measured balance; the register stays alongside.
+func TestKHRealtimeLoadFromBalance(t *testing.T) {
+	b := append([]uint16(nil), probe1452B...)
+	// a night reading from the issue's report: AC 1991 W, grid −9 W,
+	// load register 2146 W
+	b[31045-KHRealtimeBAddr], b[31046-KHRealtimeBAddr] = 0, 1991
+	b[31049-KHRealtimeBAddr], b[31050-KHRealtimeBAddr] = 0xFFFF, 0xFFF7
+	b[31053-KHRealtimeBAddr], b[31054-KHRealtimeBAddr] = 0, 2146
+	r, err := ParseKHRealtime(probe1452A, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl := r.Tele()
+	if tl.Haus != 1982 || tl.HausReg == nil || *tl.HausReg != 2146 {
+		t.Fatalf("load %d, register %v; want 1982, 2146", tl.Haus, tl.HausReg)
+	}
+	// meter 2 brings power in (− = into the site): the load counts it
+	b[31051-KHRealtimeBAddr], b[31052-KHRealtimeBAddr] = 0xFFFF, 0xFFFF-1326 // −1327 W
+	r, err = ParseKHRealtime(probe1452A, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tl = r.Tele(); tl.Haus != 1982+1327 {
+		t.Fatalf("load with meter 2: %d, want %d", tl.Haus, 1982+1327)
 	}
 }
 

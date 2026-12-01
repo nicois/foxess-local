@@ -337,6 +337,15 @@ func teleOf(v compat.LiveValues) frame.Tele {
 		Sol: int32(math.Round(sol)), Grid: w(v.GridImportW), Haus: w(v.LoadW),
 		Acport: w(v.InverterW), Batt: w(v.BatteryW),
 	}
+	// the load is the measured balance where the map has the AC output
+	// and grid (issue #3); the load register stays alongside
+	if v.LoadW != nil {
+		reg := t.Haus
+		t.HausReg = &reg
+		if v.InverterW != nil && v.GridImportW != nil {
+			t.Haus = frame.LoadBalance(t.Acport, t.Grid, w(v.Meter2W))
+		}
+	}
 	if v.SocPct != nil && *v.SocPct >= 0 && *v.SocPct <= 100 {
 		t.Soc = byte(math.Round(*v.SocPct))
 	}

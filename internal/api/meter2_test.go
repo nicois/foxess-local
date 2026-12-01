@@ -151,3 +151,34 @@ func TestHistoryMeter2Absent(t *testing.T) {
 		t.Fatalf("no meter 2: gen %d Wh, want null", *b.Totals.Meter2GenWh)
 	}
 }
+
+// TestStateLoadRegister (issue #3): /state carries the inverter's own
+// load register beside load_w (the measured balance), null on telemetry
+// without it.
+func TestStateLoadRegister(t *testing.T) {
+	h := newHarness(t)
+	at := testBase.Add(-10 * time.Second)
+	h.st.RecordTelemetry(testConnID, at, frame.Tele{Haus: 400, Soc: 50})
+	type powerOnly struct {
+		Power struct {
+			LoadW         int  `json:"load_w"`
+			LoadRegisterW *int `json:"load_register_w"`
+		} `json:"power"`
+	}
+	get := func() powerOnly {
+		rr := h.do(t, httpGet, "/api/v1/state", RoleReadOnly, nil)
+		var st powerOnly
+		if err := json.Unmarshal(rr.Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := get(); st.Power.LoadRegisterW != nil {
+		t.Fatalf("no register yet: %+v", st)
+	}
+	reg := int32(2146)
+	h.st.RecordTelemetry(testConnID, at.Add(5*time.Second), frame.Tele{Haus: 1982, HausReg: &reg, Soc: 50})
+	if st := get(); st.Power.LoadW != 1982 || st.Power.LoadRegisterW == nil || *st.Power.LoadRegisterW != 2146 {
+		t.Fatalf("load %d, register %v; want 1982, 2146", st.Power.LoadW, st.Power.LoadRegisterW)
+	}
+}

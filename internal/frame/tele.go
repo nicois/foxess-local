@@ -43,6 +43,11 @@ type Tele struct {
 	// Meter2 is the second CT (meter 2), W, − = power into the site —
 	// from the register poll; nil for the 150 B frame (it carries none).
 	Meter2 *int32
+	// HausReg is the inverter's own household-load register, W, where
+	// Haus is the measured balance instead (issue #3: with little solar
+	// the register reads up to a few hundred W above it); nil for the
+	// 150 B frame, whose Haus is that register.
+	HausReg *int32
 	// Temps are the register poll's temperatures and BMS charge limit;
 	// nil for the 150 B frame (it carries none).
 	Temps *Temps

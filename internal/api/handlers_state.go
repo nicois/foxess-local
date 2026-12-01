@@ -92,6 +92,10 @@ type Power struct {
 	// load_w already counts it. Null when the reading has none (the
 	// cloud-era 150 B frame, a window of only such readings).
 	Meter2W *int `json:"meter2_w"`
+	// LoadRegisterW is the inverter's own household-load register, where
+	// load_w is the measured balance (issue #3); null when the reading
+	// has none.
+	LoadRegisterW *int `json:"load_register_w"`
 }
 
 // Present says which optional power sources the site has at all, so a
@@ -106,8 +110,8 @@ type Present struct {
 	Meter2 bool `json:"meter2"`
 }
 
-// meter2Of is a nullable meter-2 reading as the API's value.
-func meter2Of(m *int32) *int {
+// nullW is a nullable power reading as the API's value.
+func nullW(m *int32) *int {
 	if m == nil {
 		return nil
 	}
@@ -398,7 +402,7 @@ func (s *Server) buildState(st store.State) (State, error) {
 	body.Power = Power{
 		PVW: int(st.Sol), GridW: int(st.Grid), LoadW: int(st.Haus),
 		AcPortW: int(st.Acport), BatteryW: int(st.Batt), EpsW: int(st.Eps),
-		Meter2W: meter2Of(st.Meter2),
+		Meter2W: nullW(st.Meter2), LoadRegisterW: nullW(st.HausReg),
 	}
 	body.Battery = s.batteryOf(st)
 	if st.Temps != nil {

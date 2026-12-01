@@ -121,6 +121,17 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- The Home figure no longer reads up to a few hundred watts more than
+  the inverter's output plus the grid (issue #3). With little or no
+  solar (evenings, nights, a force discharge) the inverter's own
+  household-load register reads 100–360 W high, while its AC output
+  still matches its voltage × current. The household load (`load_w`, the
+  dashboard, history, Home Assistant, `/metrics`) is now that measured
+  balance: AC output + grid − meter 2. The register stays in `/state`
+  as `load_register_w`. History recorded before the upgrade keeps the
+  old figure, so night-time load energy drops by up to ~0.1–0.4 kWh per
+  hour from the upgrade on.
+
 - Every schedule save since v0.6.0-rc.10 failed with "no response from
   the inverter within 10s" when a window had its own export limit. The
   save sent all its register reads at once, 14 with the extra one for

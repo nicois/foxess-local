@@ -160,3 +160,19 @@ func TestPollerTentativeLayout(t *testing.T) {
 		}
 	})
 }
+
+// TestTeleOfLoadFromBalance (issue #3): a tentative map's load is the
+// measured balance AC output + grid − meter 2 when the map has those
+// readings, with the load register kept alongside; without an AC output
+// the register is the load.
+func TestTeleOfLoadFromBalance(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	tl := teleOf(compat.LiveValues{LoadW: f(2146), InverterW: f(1991), GridImportW: f(-9), Meter2W: f(-100)})
+	if tl.Haus != 2082 || tl.HausReg == nil || *tl.HausReg != 2146 {
+		t.Fatalf("load %d, register %v; want 2082, 2146", tl.Haus, tl.HausReg)
+	}
+	tl = teleOf(compat.LiveValues{LoadW: f(2146), GridImportW: f(-9)})
+	if tl.Haus != 2146 || tl.HausReg == nil || *tl.HausReg != 2146 {
+		t.Fatalf("no AC output: load %d, register %v; want the register 2146", tl.Haus, tl.HausReg)
+	}
+}

@@ -103,7 +103,11 @@ type State struct {
 	// Meter2 is the second CT, W, − = into the site; nil when the
 	// sample did not carry it (the 150 B frame).
 	Meter2 *int32
-	Soc    int
+	// HausReg is the inverter's own load register (Haus is the measured
+	// balance, issue #3); live only — nil after a restart until the
+	// next poll, and for the 150 B frame.
+	HausReg *int32
+	Soc     int
 	// ChargeState is the tele charge-state byte (02 idle / 04 charging).
 	ChargeState int
 	IDGrid      int
