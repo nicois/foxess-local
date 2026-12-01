@@ -192,8 +192,8 @@ func TestAckScheduleFullCycle(t *testing.T) {
 		t.Fatalf("submit: %v", err)
 	}
 	calls := inj.injected()
-	if len(calls) != 13 {
-		t.Fatalf("injected %d frames, want 13 reads", len(calls))
+	if len(calls) != 1 {
+		t.Fatalf("injected %d frames, want 1 (the first read; the rest pace on answers)", len(calls))
 	}
 
 	// feed the 13 read responses in request order
@@ -239,8 +239,8 @@ func TestWritePhasePaced(t *testing.T) {
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	if n := len(inj.injected()); n != 13 {
-		t.Fatalf("read phase: injected %d frames, want 13 reads", n)
+	if n := len(inj.injected()); n != 1 {
+		t.Fatalf("read phase: injected %d frames, want 1 (reads pace too)", n)
 	}
 	feedReadResponses(t, gw, id, currentSet())
 	// the read phase is done: the first write is in, the other twelve wait

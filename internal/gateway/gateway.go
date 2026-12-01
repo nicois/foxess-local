@@ -12,8 +12,6 @@ import (
 	"fmt"
 	"sync"
 	"time"
-
-	"foxesslocal/internal/frame"
 )
 
 // defaultQueueTTL is how long a command may wait in the no-flow queue.
@@ -305,21 +303,19 @@ func (g *Gateway) Pending() []PendingCommand {
 	return out
 }
 
-// startLocked injects the command's opening frames on the active flow
-// (schedule: the read phase, fn03; settings: the read or, without
-// WithSkipUnchanged, nothing — the write frames pace on the device's
-// echoes, one in flight at a time: injectNextWriteLocked).
+// startLocked injects the command's opening frame on the active flow:
+// its first read (schedule: the read phase, fn03; settings: the read
+// under WithSkipUnchanged), else its first write. Both phases pace on
+// the device's answers, one request in flight at a time
+// (injectReadLocked, injectNextWriteLocked): the KH10 drops a burst's
+// overflow (profile §5).
 func (g *Gateway) startLocked(rt *rtCommand) error {
-	var frs []frame.Frame // opening (read) frames only — bursted
 	switch rt.cmd.Kind {
 	case KindSchedule:
 		rt.reads = scheduleReads(rt.cmd)
-		frs = readFrames(rt.cmd, g.envFn)
 	case KindRead:
 		p := rt.cmd.Params
 		rt.reads = []readReq{{p[ParamAddr], p[ParamCount]}}
-		//nolint:gosec // G115: fn validated to 3 or 4.
-		frs = []frame.Frame{modbusFrame(g.envFn, readPDU(byte(p[ParamFn]), p[ParamAddr], p[ParamCount]))}
 	case KindClock:
 		// never read first: the clock is always behind or ahead by now
 		rt.pendingWrites = zipWrites(clockFrames(rt.cmd, g.envFn))
@@ -329,9 +325,6 @@ func (g *Gateway) startLocked(rt *rtCommand) error {
 			// read first: the write phase is built (or skipped) when
 			// the read answers (ackReadLocked)
 			rt.reads = directReads(rt.cmd)
-			for _, r := range rt.reads {
-				frs = append(frs, modbusFrame(g.envFn, fn03PDU(r.addr, r.cnt)))
-			}
 		} else {
 			w, wrs, err := writeFrames(rt.cmd, nil, g.envFn)
 			if err != nil {
@@ -340,12 +333,11 @@ func (g *Gateway) startLocked(rt *rtCommand) error {
 			rt.pendingWrites = zipWrites(w, wrs)
 		}
 	}
-	for i := range frs {
-		if err := g.inj.InjectS2C(g.flow, frs[i].Raw); err != nil {
-			return fmt.Errorf("gateway: inject: %w", err)
+	if len(rt.reads) > 0 {
+		if err := g.injectReadLocked(rt); err != nil {
+			return err
 		}
-	}
-	if err := g.injectNextWriteLocked(rt); err != nil {
+	} else if err := g.injectNextWriteLocked(rt); err != nil {
 		return err
 	}
 	rt.status = StatusInFlight

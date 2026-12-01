@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -676,15 +677,14 @@ func s2cFn10(t *testing.T, addr, cnt int, vals []uint16) []byte {
 	return mkFrame(t, startS2C, devS2CWrite, envFnS2C, p)
 }
 
-// Scenario: TCP coalescing — a schedule push whose 13 read responses
-// arrive in ONE client write (the inverter coalesces on a LAN hop; the
-// reassembler returns every complete frame in a chunk). The write phase
-// paces on the device's echoes: one write in flight at a time, so the
-// inverter answers each write before the next one is sent. Every echo
-// must be acked in stream order: a missed echo wedges the in-flight
-// slot, and the read-modify-write push must carry the read values (the
+// Scenario: a schedule push end to end. Both phases pace on the
+// device's answers — one request in flight at a time (the KH10 drops a
+// burst's overflow: 2026-11-23 writes, 2026-12-01 reads), so the
+// inverter answers each read and each write before the next one is
+// sent. Every answer must ack: a missed one wedges the in-flight slot,
+// and the read-modify-write push must carry the read values (the
 // preserved registers round-trip through the pushed blocks).
-func TestSchedulePushCoalescedEchoes(t *testing.T) {
+func TestSchedulePushPaced(t *testing.T) {
 	r := newRig(t, fullPosture())
 	var err error
 	synctest.Test(t, func(t *testing.T) {
@@ -717,10 +717,11 @@ func TestSchedulePushCoalescedEchoes(t *testing.T) {
 			submitted <- serr
 		}()
 
-		// The 13 read requests (fn03, 19 B each) are injected on the
-		// flow.
+		// The first read request (fn03, 19 B) is injected on the flow;
+		// the other twelve follow, one per answer.
 		reqs := schedReadReqs(t)
-		require.Equal(t, reqs, readExact(t, fl.client, len(reqs)))
+		require.Len(t, reqs, 13)
+		require.Equal(t, reqs[0], readExact(t, fl.client, len(reqs[0])))
 		require.NoError(t, <-submitted)
 
 		// The inverter's current state: recognizable preserved values
@@ -734,16 +735,8 @@ func TestSchedulePushCoalescedEchoes(t *testing.T) {
 		vals48090 := make([]uint16, 80)
 		vals48090[0], vals48090[1], vals48090[3], vals48090[7] = 0x4444, 0x5555, 0x7777, 0x6666
 
-		// ALL 13 read responses coalesced into ONE client write.
-		var resp []byte
-		resp = append(resp, schedReadResp(t, 10, make([]uint16, 10))...)
-		resp = append(resp, schedReadResp(t, 80, vals48010)...)
-		resp = append(resp, schedReadResp(t, 80, vals48090)...)
-		for range 10 {
-			resp = append(resp, schedReadResp(t, 80, make([]uint16, 80))...)
-		}
-		_, err = fl.client.Write(resp)
-		require.NoError(t, err)
+		// The inverter answers each read; the next one goes out only then.
+		answerReadsPaced(t, fl.client, reqs, vals48010, vals48090)
 
 		// The write phase: 13 fn10 frames, read-modify-written from the
 		// read — 48000 gets enabled=1, the preserved registers
@@ -790,6 +783,29 @@ func TestSchedulePushCoalescedEchoes(t *testing.T) {
 	requireAuditClasses(t, inj, 13)
 }
 
+// answerReadsPaced plays the inverter through a schedule push's paced
+// read phase (the first request already read): each answer, then the
+// next request (48010 and 48090 answer with the given values, the rest
+// zeros).
+func answerReadsPaced(t *testing.T, client net.Conn, reqs [][]byte, vals48010, vals48090 []uint16) {
+	t.Helper()
+	resps := [][]byte{
+		schedReadResp(t, 10, make([]uint16, 10)),
+		schedReadResp(t, 80, vals48010),
+		schedReadResp(t, 80, vals48090),
+	}
+	for range 10 {
+		resps = append(resps, schedReadResp(t, 80, make([]uint16, 80)))
+	}
+	for i, resp := range resps {
+		if i > 0 {
+			require.Equal(t, reqs[i], readExact(t, client, len(reqs[i])), "read %d", i)
+		}
+		_, err := client.Write(resp)
+		require.NoError(t, err)
+	}
+}
+
 // schedBases is the schedule-push block set: 48000/48010 (the 10-register
 // mode block and the 80-register table) + the eleven ×80 mirrors
 // 48090…48890 — 13 blocks.
@@ -802,16 +818,16 @@ func schedBases() []int {
 }
 
 // schedReadReqs builds the 13 injected fn03 read requests (10 registers
-// for the first block, 80 for the rest).
-func schedReadReqs(t *testing.T) []byte {
+// for the first block, 80 for the rest), in order.
+func schedReadReqs(t *testing.T) [][]byte {
 	t.Helper()
-	var reqs []byte
+	var reqs [][]byte
 	for i, b := range schedBases() {
 		cnt := 10
 		if i > 0 {
 			cnt = 80
 		}
-		reqs = append(reqs, s2cFn03(t, b, cnt)...)
+		reqs = append(reqs, s2cFn03(t, b, cnt))
 	}
 	return reqs
 }

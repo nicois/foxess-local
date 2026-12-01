@@ -157,13 +157,33 @@ func (g *Gateway) ackReadLocked(rt *rtCommand, p []byte) error {
 		rt.current = append(rt.current, RegisterValue{Addr: uint16(req.addr + i), Value: uint16(v)})
 	}
 	if len(rt.reads) > 0 {
-		return nil
+		return g.injectReadLocked(rt) // the next read, now this one is answered
 	}
 	if rt.cmd.Kind == KindRead {
 		g.finishWritesLocked(rt) // no write phase
 		return nil
 	}
 	return g.startWritePhaseLocked(rt)
+}
+
+// injectReadLocked feeds the oldest pending read (rt.reads[0]) to the
+// session. The read phase paces on the device's answers like the write
+// phase — one read in flight at a time: a fn03 answer carries no
+// address, so it is matched to the oldest pending read, and the KH10
+// drops a burst's overflow (2026-12-01: rc.10's 14-read schedule push
+// lost one and every push timed out; 13 had worked).
+func (g *Gateway) injectReadLocked(rt *rtCommand) error {
+	r := rt.reads[0]
+	fn := byte(fnRead)
+	if rt.cmd.Kind == KindRead {
+		//nolint:gosec // G115: fn validated to 3 or 4.
+		fn = byte(rt.cmd.Params[ParamFn])
+	}
+	fr := modbusFrame(g.envFn, readPDU(fn, r.addr, r.cnt))
+	if err := g.inj.InjectS2C(g.flow, fr.Raw); err != nil {
+		return fmt.Errorf("gateway: inject read: %w", err)
+	}
+	return nil
 }
 
 // startWritePhaseLocked builds and injects the write phase once the read

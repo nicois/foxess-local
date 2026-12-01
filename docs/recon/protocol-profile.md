@@ -337,6 +337,7 @@ Seven app operations (12:21–12:26 local, session `1793840764468-1`) each produ
 2. **Targeted writes** for state toggles: 48000×10 (scheduler enable), fn06 41000 (work mode), fn06 41029 (meter compensation).
 3. **Write ACK = `01 10 <addr> <cnt>` (6 B)** — the standard trailing `00` is omitted (KH10 deviation). Read responses are standard Modbus (`01 03 <bc> <data>`).
 4. The 57 B serial query is answered by a 40 B frame (serial + `00 10` at [32:34]; dev `0x97`).
+5. **One request in flight.** The KH10 drops the tail of a burst of requests. Writes: the 2026-11-23 schedule push lost its last two blocks of 13. Reads (hypothesis, from the timeouts; no frame log was read): from 2026-11-30 every 14-read schedule push (13 + one 57xxx block for a window's export limit) timed out unanswered, while 13-read pushes had always completed. foxess-local sends each read and each write only after the previous one is answered (`internal/gateway`, since 2026-11-24 for writes, 2026-12-01 for reads). The cloud's own pushes read 9 blocks.
 
 **Operation → downlink mapping (exact):**
 

@@ -95,6 +95,13 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- Every schedule save since v0.6.0-rc.10 failed with "no response from
+  the inverter within 10s" when a window had its own export limit. The
+  save sent all its register reads at once, 14 with the extra one for
+  the window's limit, and the inverter dropped one (13 had worked). Reads
+  now go out one at a time, each after the previous one is answered,
+  as writes already did. A schedule override is fixed too.
+
 - The dashboard's power-flow diagram hid its arrows on any line reading
   below 30 W (e.g. a grid line at 5 W). The arrow is now drawn in the
   flow's direction whenever the reading is non-zero; the line stays thin
