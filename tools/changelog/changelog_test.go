@@ -27,8 +27,9 @@ Intro text.
 `
 
 const (
-	fixed, added     = "Fixed", "Added"
-	v011, v020, v142 = "v0.1.1", "v0.2.0", "v1.4.2"
+	fixed, added           = "Fixed", "Added"
+	v010, v011, v020, v142 = "v0.1.0", "v0.1.1", "v0.2.0", "v1.4.2"
+	breaking               = "Breaking"
 )
 
 // TestNext: the bump follows the Unreleased categories; pre-1.0 a
@@ -40,13 +41,15 @@ func TestNext(t *testing.T) {
 		{v011, fixed, "", "v0.1.2"},
 		{v011, "Changed Security", "", "v0.1.2"},
 		{v011, "Added Fixed", "", v020},
-		{v011, "Breaking", "", v020},
+		{v011, breaking, "", v020},
 		{v011, "Removed", "", v020},
-		{v142, "Breaking", "", "v2.0.0"},
+		{v142, breaking, "", "v2.0.0"},
 		{v142, "Added", "", "v1.5.0"},
 		{v142, fixed, "minor", "v1.5.0"},
 		{v142, fixed, "major", "v2.0.0"},
-		{"", "Added", "", "v0.1.0"},
+		{"", "Added", "", v010},
+		{v011, breaking, "minor", v020},
+		{v011, fixed, "major", "v1.0.0"},
 	} {
 		got, err := next(c.from, strings.Fields(c.cats), c.bump)
 		if err != nil || got != c.want {
@@ -109,7 +112,7 @@ func TestRelease(t *testing.T) {
 	if _, err := release(out, "v0.1.3", "2026-11-19"); err == nil {
 		t.Error("released with nothing unreleased")
 	}
-	if _, err := release(sample, "v0.1.1", "2026-11-19"); err == nil {
+	if _, err := release(sample, v011, "2026-11-19"); err == nil {
 		t.Error("released a version that already has a section")
 	}
 	if _, err := notesFor(sample, "v9.9.9"); err == nil {
@@ -127,7 +130,7 @@ func TestRepoChangelog(t *testing.T) {
 	if _, err := parse(string(b)); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []string{"v0.1.0", "v0.1.1"} {
+	for _, v := range []string{v010, v011} {
 		if n, err := notesFor(string(b), v); err != nil || n == "" {
 			t.Errorf("%s: %q %v", v, n, err)
 		}

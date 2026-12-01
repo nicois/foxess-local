@@ -4,6 +4,7 @@
 //	changelog next -from v0.1.1 [-bump minor]  # the next version, from the Unreleased entries
 //	changelog release -version v0.1.2 [-date YYYY-MM-DD]  # Unreleased becomes that version
 //	changelog notes -version v0.1.2            # that version's section (the release notes)
+//	changelog check [-tags]                    # semver and bump rules (check.go); -tags: against the git tags
 //
 // The bump: Breaking or Removed → major (minor before 1.0); Added →
 // minor; Changed, Deprecated, Fixed, Security → patch. -bump may raise
@@ -16,9 +17,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -47,8 +48,7 @@ var categories = map[string]int{
 }
 
 var (
-	versionRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
-	sectionRe = regexp.MustCompile(`^## \[([^\]]+)\]`)
+	sectionRe = regexp.MustCompile(`^## \[([^\]]+)\](.*)$`)
 	catRe     = regexp.MustCompile(`^### (.+?)\s*$`)
 )
 
@@ -58,6 +58,8 @@ const unreleasedName = "Unreleased"
 // its entry count.
 type section struct {
 	name    string
+	rest    string // the heading after "[name]": " - YYYY-MM-DD" for a version
+	line    int
 	cats    []string
 	entries map[string]int
 }
@@ -94,7 +96,7 @@ func (p *parser) line(n int, line string) error {
 		if err := p.closeCat(); err != nil {
 			return err
 		}
-		p.cl.sections = append(p.cl.sections, section{name: m[1], entries: map[string]int{}})
+		p.cl.sections = append(p.cl.sections, section{name: m[1], rest: m[2], line: n, entries: map[string]int{}})
 		p.cur, p.cat = &p.cl.sections[len(p.cl.sections)-1], ""
 		return nil
 	}
@@ -143,18 +145,13 @@ func next(from string, cats []string, override string) (string, error) {
 	if from == "" {
 		from = "v0.0.0"
 	}
-	m := versionRe.FindStringSubmatch(from)
-	if m == nil {
+	v, ok := parseSemver(from)
+	if !ok {
 		return "", fmt.Errorf("%q is not a version like v1.2.3", from)
 	}
-	v := [3]int{}
-	for i := range v {
-		v[i], _ = strconv.Atoi(m[i+1])
-	}
-	level := patch
-	for _, c := range cats {
-		level = max(level, categories[c])
-	}
+	// the entries' level (a breaking change is minor before 1.0); an
+	// explicit override may raise it — BUMP=major from 0.x is v1.0.0
+	level := requiredLevel(v, cats)
 	if override != "" {
 		o, ok := levelNames[override]
 		if !ok {
@@ -165,18 +162,7 @@ func next(from string, cats []string, override string) (string, error) {
 		}
 		level = o
 	}
-	if level == major && v[0] == 0 {
-		level = minor // 0.x: a breaking change bumps the minor version
-	}
-	switch level {
-	case major:
-		v = [3]int{v[0] + 1, 0, 0}
-	case minor:
-		v = [3]int{v[0], v[1] + 1, 0}
-	default:
-		v[2]++
-	}
-	return fmt.Sprintf("v%d.%d.%d", v[0], v[1], v[2]), nil
+	return "v" + nextAt(v, level), nil
 }
 
 func nameOf(level int) string {
@@ -233,7 +219,7 @@ func notesFor(text, version string) (string, error) {
 
 func main() {
 	if len(os.Args) < minArgs {
-		fmt.Fprintln(os.Stderr, "usage: changelog next|release|notes [flags]")
+		fmt.Fprintln(os.Stderr, "usage: changelog next|release|notes|check [flags]")
 		os.Exit(exitUsage)
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
@@ -242,14 +228,15 @@ func main() {
 	version := fs.String("version", "", "release, notes: the version")
 	date := fs.String("date", time.Now().UTC().Format(time.DateOnly), "release: the release date")
 	path := fs.String("file", file, "the changelog")
+	withTags := fs.Bool("tags", false, "check: also compare the sections with the git tags")
 	_ = fs.Parse(os.Args[2:])
-	if err := run(os.Args[1], *path, *from, *bump, *version, *date); err != nil {
+	if err := run(os.Args[1], *path, *from, *bump, *version, *date, *withTags); err != nil {
 		fmt.Fprintln(os.Stderr, "changelog:", err)
 		os.Exit(1)
 	}
 }
 
-func run(cmd, path, from, bump, version, date string) error {
+func run(cmd, path, from, bump, version, date string, withTags bool) error {
 	b, err := os.ReadFile(path) //nolint:gosec // G304: the changelog the caller names
 	if err != nil {
 		return err
@@ -257,32 +244,67 @@ func run(cmd, path, from, bump, version, date string) error {
 	text := string(b)
 	switch cmd {
 	case "next":
-		cl, err := parse(text)
-		if err != nil {
-			return err
-		}
-		v, err := next(from, cl.unreleased(), bump)
-		if err != nil {
-			return err
-		}
-		fmt.Println(v)
+		return runNext(text, from, bump)
 	case "release":
-		if !versionRe.MatchString(version) {
-			return fmt.Errorf("-version %q is not like v1.2.3", version)
-		}
-		out, err := release(text, version, date)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, []byte(out), fileMode) //nolint:gosec // G703: the changelog the operator names (-file)
+		return runRelease(text, path, version, date)
+	case "check":
+		return runCheck(text, withTags)
 	case "notes":
 		n, err := notesFor(text, version)
 		if err != nil {
 			return err
 		}
 		fmt.Println(n)
+		return nil
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
 	}
+}
+
+func runNext(text, from, bump string) error {
+	cl, err := parse(text)
+	if err != nil {
+		return err
+	}
+	v, err := next(from, cl.unreleased(), bump)
+	if err != nil {
+		return err
+	}
+	fmt.Println(v)
 	return nil
+}
+
+// runRelease writes the released changelog, once it passes the check.
+func runRelease(text, path, version, date string) error {
+	if _, ok := parseSemver(version); !ok {
+		return fmt.Errorf("-version %q is not like v1.2.3", version)
+	}
+	out, err := release(text, version, date)
+	if err != nil {
+		return err
+	}
+	if err := check(out, nil); err != nil {
+		return fmt.Errorf("the released changelog would not pass the check:\n%w", err)
+	}
+	return os.WriteFile(path, []byte(out), fileMode) //nolint:gosec // G703: the changelog the operator names (-file)
+}
+
+func runCheck(text string, withTags bool) error {
+	var tags []string
+	if withTags {
+		var err error
+		if tags, err = gitTags(); err != nil {
+			return err
+		}
+	}
+	return check(text, tags)
+}
+
+// gitTags lists the repository's v* tags.
+func gitTags() ([]string, error) {
+	out, err := exec.Command("git", "tag", "-l", "v*").Output()
+	if err != nil {
+		return nil, fmt.Errorf("git tag: %w", err)
+	}
+	return strings.Fields(string(out)), nil
 }

@@ -8,6 +8,7 @@
 #   deploy/tag.sh            # the bump the entries call for
 #   BUMP=minor deploy/tag.sh # raise it (never lower it)
 #   PRE=1 deploy/tag.sh      # a prerelease of that version: vX.Y.Z-rc.N
+#   TAG_OUT=FILE …           # also write the new tag's name to FILE (deploy/ship.sh)
 #
 # A prerelease leaves CHANGELOG.md alone (no commit): its tag and its
 # draft's notes are the Unreleased section as it stands. Installations
@@ -21,6 +22,7 @@ die() { echo "tag: $*" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || die "the working tree has changes: commit or stash them first"
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
 [ "$branch" = main ] || die "on '${branch:-a detached HEAD}', not main"
+go run ./tools/changelog check -tags || die "CHANGELOG.md fails the check (see above)"
 
 # the last release (prereleases do not move the base version)
 last="$(git tag -l 'v*.*.*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
@@ -32,6 +34,7 @@ if [ -n "${PRE:-}" ]; then
 	pre="$next-rc.$((${n:-0} + 1))"
 	notes="$(go run ./tools/changelog notes -version Unreleased)"
 	git tag -a --cleanup=verbatim "$pre" -m "foxess-local $pre (prerelease)" -m "$notes"
+	[ -z "${TAG_OUT:-}" ] || echo "$pre" >"$TAG_OUT"
 	echo "tag: $last -> $pre (prerelease of $next)"
 	echo
 	echo "$notes"
@@ -46,6 +49,7 @@ notes="$(go run ./tools/changelog notes -version "$next")"
 # verbatim: the notes' "### Added" headings are not comment lines
 git commit -q --cleanup=verbatim -m "Release $next" -m "$notes" CHANGELOG.md
 git tag -a --cleanup=verbatim "$next" -m "foxess-local $next" -m "$notes"
+[ -z "${TAG_OUT:-}" ] || echo "$next" >"$TAG_OUT"
 
 echo "tag: $last -> $next"
 echo

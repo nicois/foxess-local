@@ -1,6 +1,6 @@
 GIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 
-.PHONY: all foxess-local installer fmdata tag release sign verify-release publish image synthdb pgo
+.PHONY: all foxess-local installer fmdata tag release sign verify-release publish prerelease final image synthdb pgo
 all: foxess-local installer
 
 # The app binary, stamped with the git short hash. The stamp is the
@@ -29,6 +29,11 @@ fmdata:
 	python3 -I tools/fmimport/fmimport.py --src $(FM_SRC) --out internal/fmdata/foxess_modbus.json
 
 # ---- releases (design D-023; RELEASING.md) ----
+# The usual path is one command each; both stop once, for `make sign`:
+#   make prerelease      # preflight, tag vX.Y.Z-rc.N, then publish it
+#   make final           # the release of the rc at HEAD: preflight,
+#                        # release commit + tag, push main, publish
+# (deploy/ship.sh: SKIP_TESTS=1, NO_RC=1, BUMP=minor|major). The steps:
 #   make tag             # next version from CHANGELOG.md's Unreleased entries;
 #                        # commits and tags locally (BUMP=minor|major raises it)
 #   make tag PRE=1       # a prerelease of it (vX.Y.Z-rc.N), changelog untouched
@@ -73,6 +78,14 @@ verify-release:
 publish:
 	@test -n "$(VERSION)" || { echo "make publish VERSION=vX.Y.Z" >&2; exit 2; }
 	deploy/publish.sh "$(VERSION)" "$(REPO)" "$(DIST)"
+
+# One command per release (deploy/ship.sh): preflight (clean main not
+# behind origin, writer token, changelog check, go test), tag, publish.
+prerelease:
+	REPO="$(REPO)" DIST="$(DIST)" BUMP="$(BUMP)" deploy/ship.sh pre
+
+final:
+	REPO="$(REPO)" DIST="$(DIST)" BUMP="$(BUMP)" deploy/ship.sh final
 
 # Container image for this machine's architecture from a release build in
 # $(DIST) (podman or docker); CI builds the multi-arch image (image.yml).

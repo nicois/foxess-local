@@ -27,9 +27,13 @@ prek run --all-files    # the lint hooks — exactly what CI's lint job runs
 
 Releases (D-023, `RELEASING.md`):
 
+- `make prerelease` / `make final` (`deploy/ship.sh`): one command per
+  release — preflight, tag, build, push, wait for CI, wait for `make
+  sign`, verify, publish. `make final` needs the newest rc cut from HEAD.
 - `make tag` picks the next version from `CHANGELOG.md`'s Unreleased
   entries, commits and tags locally. Every notable change adds an entry
-  under `## [Unreleased]` (`tools/changelog` checks the format).
+  under `## [Unreleased]`. `tools/changelog check` (a commit hook)
+  enforces the format and the semver bump rules.
 - `make release VERSION=vX.Y.Z REPO=owner/name` builds reproducible static
   amd64/arm64/armv7 binaries, the installer and `SHA256SUMS`.
 - `make sign` signs offline with minisign; `make verify-release` checks

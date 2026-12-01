@@ -46,6 +46,29 @@ only accept binaries signed by the key built into them.
 
 ## Each release
 
+**The short path** — one command per release, each stopping once for
+the signature:
+
+```bash
+make prerelease   # vX.Y.Z-rc.N of the next version, published as a prerelease
+make final        # vX.Y.Z: the release of the rc at HEAD
+```
+
+Both (`deploy/ship.sh`) run a preflight before anything is tagged: a
+clean `main` that is not behind GitHub's, a writer token
+(`GH_FOXESS_LOCAL`, then `GH_TOKEN`/`GITHUB_TOKEN`), `changelog check
+-tags` and `go test ./...` (`SKIP_TESTS=1` skips the tests; CI runs
+them on the tag). Then they tag (step 1) and run `make publish` (steps
+2–5): when it prints **TIME TO SIGN**, run `make sign VERSION=…` as the
+key's account and it carries on. `make final` also pushes `main` (the
+release commit), and refuses unless the newest rc of that version was
+cut from HEAD and is published — a final ships exactly what the rc
+tested (`NO_RC=1` overrides). If a step after the tag fails, the tag
+stays and the command prints how to resume (`make publish
+VERSION=…`). Rehearse (step 0) before a `make final`.
+
+The steps it runs, for doing them by hand:
+
 0. Rehearse, on both families: `test/release-e2e/rehearse.sh` (Debian 13,
    apt) and `DISTRO=fedora43 test/release-e2e/rehearse.sh` (dnf, SELinux
    enforcing) — about 20 minutes each; KVM, no root. On a throwaway VM it
@@ -71,6 +94,13 @@ only accept binaries signed by the key built into them.
 
    Between releases, add an entry under `## [Unreleased]` with each
    notable change. `make tag` refuses an empty Unreleased section.
+   `go run ./tools/changelog check` (a commit hook, and run by `make
+   tag`) checks the semver rules: every version heading is `## [vX.Y.Z]
+   - YYYY-MM-DD`, newest first, dates never increasing, and each version
+   is exactly one step after the one below it at no less than the bump
+   its entries call for (`BUMP` may raise it, never lower it). With
+   `-tags` every release tag must have a section, and every section but
+   the newest a tag.
 
    **A prerelease** first, to try a release on your own installation:
    `make tag PRE=1` tags `vX.Y.Z-rc.N` (the next version, the next free
