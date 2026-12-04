@@ -59,8 +59,12 @@ clean `main` that is not behind GitHub's, a writer token
 (`GH_FOXESS_LOCAL`, then `GH_TOKEN`/`GITHUB_TOKEN`), `changelog check
 -tags` and `go test ./...` (`SKIP_TESTS=1` skips the tests; CI runs
 them on the tag). Then they tag (step 1) and run `make publish` (steps
-2–5): when it prints **TIME TO SIGN**, run `make sign VERSION=…` as the
-key's account and it carries on. `make final` also pushes `main` (the
+2–5): run `make sign VERSION=…` as the key's account once it prints
+**ready to sign** (right after building `dist/`, while CI still builds
+the draft) or, at the latest, when it prints **TIME TO SIGN** after CI;
+it acknowledges the signature when it lands and carries on. A signature
+that does not verify against the build (say, over an older `dist/`) is
+discarded with a request to sign again; the release keeps waiting. `make final` also pushes `main` (the
 release commit), and refuses unless the newest rc of that version was
 cut from HEAD and is published — a final ships exactly what the rc
 tested (`NO_RC=1` overrides). If a step after the tag fails, the tag
@@ -119,9 +123,10 @@ The steps it runs, for doing them by hand:
       environment (`GH_FOXESS_LOCAL`, or `GH_TOKEN`/`GITHUB_TOKEN`),
       `make publish VERSION=v0.5.0-rc.1
       REPO=<owner>/<repo>` does steps 2-5 in one go: it builds `dist/`,
-      pushes the tag, waits for the CI draft, then prints a prompt and
-      polls for `dist/SHA256SUMS.minisig` while `make sign` runs on the
-      machine with the key; it verifies, uploads and publishes.
+      says it is ready to sign, pushes the tag, waits for the CI draft,
+      then (unless it was signed meanwhile) prints a prompt and polls for
+      `dist/SHA256SUMS.minisig` while `make sign` runs on the machine
+      with the key; it verifies, uploads and publishes.
 2. Check the draft by rebuilding locally from the same tag:
 
    ```bash

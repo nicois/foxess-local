@@ -12,8 +12,9 @@
 # or GITHUB_TOKEN, in the environment); the tag push goes over https
 # with the same token (via the gh credential helper). Neither
 # CI nor this script holds the signing key: `make sign` is run on the
-# machine with the key, and this script polls for
-# dist/SHA256SUMS.minisig until it appears.
+# machine with the key — any time once dist/ is built (it says so),
+# while CI still builds the draft or after the prompt — and this script
+# checks dist/SHA256SUMS.minisig as it lands (deploy/signature.sh).
 #
 # POLL: seconds between checks (default 15). CI_TIMEOUT: seconds for the
 # CI draft (default 1800). The signature wait has no timeout.
@@ -22,6 +23,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 die() { echo "publish: $*" >&2; exit 1; }
+
+# the signature step; shellcheck checks it as a file of its own (the
+# hook runs without -x)
+# shellcheck disable=SC1091
+. deploy/signature.sh
 
 VERSION="${1:-}"
 REPO="${2:-}"
@@ -70,7 +76,7 @@ bash deploy/release.sh "$VERSION" "$REPO" "$DIST"
 # a signature left from an earlier run is kept only when it signs this
 # SHA256SUMS (a re-run after signing); one for another version is reset,
 # so the signing step below asks for a new one
-if [ -s "$DIST/SHA256SUMS.minisig" ] && bash deploy/verify-release.sh "$DIST" >/dev/null 2>&1; then
+if [ "$(SIG_SETTLE=0 sig_state "$DIST")" = ok ]; then
 	echo "    keeping the existing $DIST/SHA256SUMS.minisig (it verifies)"
 else
 	[ ! -s "$DIST/SHA256SUMS.minisig" ] || echo "    discarding a $DIST/SHA256SUMS.minisig that does not sign this build"
@@ -79,6 +85,13 @@ else
 	# minisign needs (it truncates in place)
 	install -m 0666 /dev/null "$DIST/SHA256SUMS.minisig"
 fi
+sig_poll "$DIST" "$VERSION" >/dev/null || {
+	echo "==> $DIST/ is ready to sign: on the machine that holds the key, run"
+	echo
+	echo "        make sign VERSION=$VERSION"
+	echo
+	echo "    now or when asked (the release waits for CI first either way)."
+}
 
 # 2) the draft: push the tag and wait for the release workflow, unless a
 #    release (draft or published) already exists.
@@ -108,12 +121,16 @@ else
 		if [ "$(date +%s)" -ge "$deadline" ]; then
 			die "the release workflow did not finish within ${CI_TIMEOUT}s: gh run list --workflow release.yml"
 		fi
+		sig_poll "$DIST" "$VERSION" || true # an early signature, acknowledged as it lands
 		sleep "$POLL"
 	done
 fi
 
-# 3) the signature: a human step on the machine that holds the key.
-if [ ! -s "$DIST/SHA256SUMS.minisig" ]; then
+# 3) the signature: a human step on the machine that holds the key,
+#    unless it was signed while CI ran.
+if sig_poll "$DIST" "$VERSION"; then
+	echo "==> signed already: no need to wait"
+else
 	echo
 	echo "==> TIME TO SIGN: on the machine that holds the key (SIGN_KEY), run"
 	echo
@@ -122,7 +139,7 @@ if [ ! -s "$DIST/SHA256SUMS.minisig" ]; then
 	echo "    and put the result here as $DIST/SHA256SUMS.minisig (e.g. by scp)."
 	echo "    Waiting for it (polling every ${POLL}s; Ctrl-C to abort) …"
 	n=0
-	while [ ! -s "$DIST/SHA256SUMS.minisig" ]; do
+	until sig_poll "$DIST" "$VERSION"; do
 		sleep "$POLL"
 		n=$((n + 1))
 		if [ $((n % 4)) -eq 0 ]; then

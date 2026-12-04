@@ -3,7 +3,8 @@
 # command — preflight, tag, then deploy/publish.sh (build dist/, push,
 # wait for the CI draft, wait for the signature, verify, upload,
 # publish). The one manual step is signing: publish.sh prints the
-# `make sign` command and waits for dist/SHA256SUMS.minisig.
+# `make sign` command once dist/ is built and takes the signature
+# whenever it lands — during the CI wait or after its prompt.
 #
 #   deploy/ship.sh pre     # vX.Y.Z-rc.N: the next version's next rc
 #   deploy/ship.sh final   # vX.Y.Z: the release commit, main and the tag

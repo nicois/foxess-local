@@ -22,7 +22,7 @@ if ! [[ "$VERSION" =~ ^${tag}$ ]]; then
 	exit 2
 fi
 if ! (cd "$DIST" && sha256sum --check --quiet --strict SHA256SUMS) >&2; then
-	echo "sign-check: $DIST/SHA256SUMS does not match the files in $DIST: run make release again" >&2
+	echo "sign-check: $DIST/SHA256SUMS does not match the files in $DIST: run make release again (or, while make prerelease/final/publish builds it, wait for its \"ready to sign\" line)" >&2
 	exit 2
 fi
 bins=$(awk '$2 ~ /^foxess-(local|wizard)_linux_/ {print $2}' "$DIST/SHA256SUMS")
@@ -34,7 +34,7 @@ for b in $bins; do
 	# every version-shaped string in the binary, whole: v0.4.1-rc.10 is
 	# not v0.4.1-rc.1, nor v0.4.1-rc.1 v0.4.1
 	if ! grep -aoE "$tag" "$DIST/$b" | grep -qxF -- "$VERSION"; then
-		echo "sign-check: $DIST/$b does not carry $VERSION: run make release VERSION=$VERSION" >&2
+		echo "sign-check: $DIST/$b does not carry $VERSION: run make release VERSION=$VERSION (or, while make prerelease/final/publish builds it, wait for its \"ready to sign\" line)" >&2
 		exit 2
 	fi
 done
