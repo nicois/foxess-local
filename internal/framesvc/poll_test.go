@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"foxesslocal/internal/frame"
+	"foxesslocal/internal/siteclock"
 )
 
 // fakePollDeps scripts the poller's four seams.
@@ -22,6 +23,7 @@ type fakePollDeps struct {
 	events   []Event
 	regs     []int // recorded register block start addresses
 	failAddr int   // a read of this block fails (0: none)
+	clocks   []siteclock.Sample
 }
 
 func (f *fakePollDeps) poller() *poller {
@@ -63,6 +65,13 @@ func (f *fakePollDeps) poller() *poller {
 			f.events = append(f.events, ev)
 		},
 		clock: time.Now,
+		addClock: func(c siteclock.Sample) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.clocks = append(f.clocks, c)
+		},
+		estimate: func() (siteclock.ClockEstimate, bool) { return siteclock.ClockEstimate{}, false },
+		frac:     func() float64 { return 0.3 },
 	}
 }
 
@@ -223,8 +232,8 @@ func TestPollerReadsSettings(t *testing.T) {
 		got := settingsRegs(f.regs)
 		f.mu.Unlock()
 		// identity first (model 30000 ×15, versions 30016 ×3 — D-020),
-		// then the settings
-		want := []int{30000, 30016, 40000, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57250, 57300, 57350}
+		// then the settings (the clock has its own timer: clockLoop)
+		want := []int{30000, 30016, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57250, 57300, 57350}
 		if len(got) != len(want) {
 			t.Fatalf("after 3 ticks: recorded blocks %v, want one round %v", got, want)
 		}
@@ -310,7 +319,7 @@ func TestPollerIdentityBlockOptional(t *testing.T) {
 		<-done
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		want := []int{30016, 40000, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57250, 57300, 57350}
+		want := []int{30016, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57250, 57300, 57350}
 		if got := settingsRegs(f.regs); len(got) != len(want) {
 			t.Fatalf("recorded blocks %v, want one round without 30000: %v", got, want)
 		}
@@ -343,7 +352,7 @@ func TestPollerGroupParamsOptional(t *testing.T) {
 		<-done
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		want := []int{30000, 30016, 40000, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57300, 57350}
+		want := []int{30000, 30016, 41000, 41007, 41200, 48000, 48010, 57000, 57050, 57100, 57150, 57200, 57300, 57350}
 		got := settingsRegs(f.regs)
 		if len(got) != len(want) {
 			t.Fatalf("recorded blocks %v, want one round without 57250: %v", got, want)
@@ -434,4 +443,52 @@ func TestPollerKeepsLayoutOnLostRead(t *testing.T) {
 			t.Fatalf("%d live rows in the %s after the version read was lost, want at least %d", got, settingsEvery+time.Minute, want)
 		}
 	})
+}
+
+// TestPollerClockOwnTimer (owner, 2026-12-04): the inverter's clock is
+// read on its own timer, not on the 5 s grid with the settings: once the
+// layout is known, then every siteclock.ReadPeriod at the time
+// siteclock.NextRead picks (here, without an estimate, the nominal time
+// plus 0.3 s). Each reading is recorded and handed on with the time its
+// request went out.
+func TestPollerClockOwnTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakePollDeps{ready: true}
+		p := f.poller()
+		start := time.Now()
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { p.runAll(ctx); close(done) }()
+		time.Sleep(3*siteclock.ReadPeriod + 30*time.Second)
+		synctest.Wait()
+		cancel()
+		<-done
+		checkClockReads(t, f, start)
+	})
+}
+
+// checkClockReads: TestPollerClockOwnTimer's four readings — the first
+// within a poll period of the start, then a period apart, 0.3 s into
+// the second, each recorded.
+func checkClockReads(t *testing.T, f *fakePollDeps, start time.Time) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.clocks) != 4 {
+		t.Fatalf("%d clock readings, want 4 (once the layout is known, then every period)", len(f.clocks))
+	}
+	if first := f.clocks[0].Sent.Sub(start); first > pollEvery+time.Second {
+		t.Fatalf("first clock reading %v after the start", first)
+	}
+	for i := 1; i < len(f.clocks); i++ {
+		if d := f.clocks[i].Sent.Sub(f.clocks[i-1].Sent); d != siteclock.ReadPeriod {
+			t.Fatalf("readings %d and %d %v apart, want %v", i-1, i, d, siteclock.ReadPeriod)
+		}
+	}
+	if got := f.clocks[0].Sent.Sub(start) % time.Second; got != 300*time.Millisecond {
+		t.Fatalf("read at +%v into the second, want +0.3 s (NextRead's fraction)", got)
+	}
+	if n := countAddr(f.regs, siteclock.RegClock); n != 4 {
+		t.Fatalf("clock block recorded %d times, want 4", n)
+	}
 }

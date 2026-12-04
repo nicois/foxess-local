@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // ackRingCap bounds how many acked commands remain Wait-able after they
@@ -21,6 +22,10 @@ type Result struct {
 	// Unchanged: acked without writing — the inverter already held the
 	// values (WithSkipUnchanged).
 	Unchanged bool
+	// SentAt / AnsweredAt: when the last read request went to the session
+	// and when its answer came back (KindRead, acked) — the inverter
+	// sampled the registers between them (the clock estimate's bounds).
+	SentAt, AnsweredAt time.Time
 }
 
 // Wait blocks until the command with the given id reaches a terminal
@@ -99,6 +104,7 @@ func (rt *rtCommand) result() Result {
 	res := Result{ID: rt.id, Kind: rt.cmd.Kind, Origin: rt.cmd.Origin, Status: rt.status, Detail: rt.detail, Unchanged: rt.unchanged}
 	if rt.cmd.Kind == KindRead && rt.status == StatusAcked {
 		res.Registers = append([]RegisterValue(nil), rt.current...)
+		res.SentAt, res.AnsweredAt = rt.readSentAt, rt.readAnsweredAt
 	}
 	return res
 }

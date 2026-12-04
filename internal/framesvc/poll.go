@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"regexp"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"foxesslocal/internal/compat"
@@ -12,6 +15,7 @@ import (
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/identity"
+	"foxesslocal/internal/siteclock"
 )
 
 // Live-value polling (2026-11-16): the inverter sends no 5 s telemetry
@@ -58,7 +62,6 @@ var settingsBlocks = []struct {
 	addr, count int
 	optional    bool
 }{
-	{0x9C40, 6, false}, // the inverter's clock, year…second: compared with the host's (audit R8)
 	{41000, 1, false},
 	{41007, 40, false},
 	{41200, 3, false}, // LoadLimitPower / GenerationLimitPower / TBD (profile §5)
@@ -85,12 +88,26 @@ const tentativeFailures = 3
 
 // poller is the polling loop over its seams (tests script them).
 type poller struct {
-	target     func(now time.Time) (connID string, ok bool)
-	read       func(ctx context.Context, fn, addr, count int) ([]uint16, error)
+	target func(now time.Time) (connID string, ok bool)
+	read   func(ctx context.Context, fn, addr, count int) ([]uint16, error)
+	// readTimed is read with when the request went out and its answer
+	// came back (nil: timed around read).
+	readTimed  func(ctx context.Context, fn, addr, count int) (vals []uint16, sent, answered time.Time, err error)
 	record     func(connID string, ts time.Time, t frame.Tele)
 	recordRegs func(ts time.Time, addr int, vals []uint16)
 	observe    func(Event)
 	clock      func() time.Time
+
+	// the clock read (clockLoop): each reading goes to addClock; the
+	// estimate aims the next (siteclock.NextRead), frac spreads the
+	// readings before there is one
+	addClock func(siteclock.Sample)
+	estimate func() (siteclock.ClockEstimate, bool)
+	frac     func() float64
+	// kh: the session's layout is the verified KH one (the clock block
+	// means something else on another); set by the poll loop, read by
+	// clockLoop
+	kh atomic.Bool
 
 	settingsConn string    // the session the last complete settings round read
 	settingsAt   time.Time // when that round completed
@@ -130,6 +147,7 @@ func (p *poller) tick(ctx context.Context) {
 	if p.classifyDue(connID) {
 		p.classify(ctx, connID)
 	}
+	p.kh.Store(p.layout == driver.LayoutKHPre133)
 	switch p.layout {
 	case "":
 		return
@@ -379,16 +397,107 @@ func (p *poller) settings(ctx context.Context, connID string) {
 var khModel = regexp.MustCompile(`^KH([\d.]+)`)
 
 // RunPoller polls the live-value registers on the active, established
-// session until ctx is done.
+// session, and reads the inverter's clock on its own timer, until ctx is
+// done.
 func (s *Service) RunPoller(ctx context.Context) {
+	tr := s.clockTrack
+	if tr == nil {
+		tr = &siteclock.Tracker{}
+	}
+	zone := s.clockZone
+	if zone == nil {
+		zone = func() *time.Location { return nil }
+	}
 	(&poller{
 		target:     s.pollTarget,
 		read:       s.pollRead,
+		readTimed:  s.pollReadTimed,
 		record:     s.st.RecordTelemetry,
 		recordRegs: s.st.RecordRegisters,
 		observe:    s.observe,
 		clock:      s.clock,
-	}).run(ctx)
+		addClock:   tr.Add,
+		estimate:   func() (siteclock.ClockEstimate, bool) { return tr.Estimate(zone()) },
+		frac:       rand.Float64,
+	}).runAll(ctx)
+}
+
+// runAll runs the poll loop and the clock loop until ctx is done.
+func (p *poller) runAll(ctx context.Context) {
+	var wg sync.WaitGroup
+	wg.Go(func() { p.clockLoop(ctx) })
+	p.run(ctx)
+	wg.Wait()
+}
+
+// clockLoop reads the inverter's clock on its own timer (owner,
+// 2026-12-04): every siteclock.ReadPeriod, sent when siteclock.NextRead
+// aims it — at a sub-second phase the 5 s poll grid would never vary —
+// so the readings bound the clock's offset to a fraction of a second.
+// It replaces the settings round's clock read (the same number of
+// reads). A read that cannot go (no session, layout not yet known) or
+// fails is retried pollEvery later, so a new process reads the clock
+// within seconds.
+func (p *poller) clockLoop(ctx context.Context) {
+	base := p.clock()
+	for {
+		est, ok := p.estimate()
+		at := siteclock.NextRead(est, ok, base, p.frac())
+		if !sleepUntil(ctx, p.clock, at) {
+			return
+		}
+		_, ready := p.target(p.clock())
+		if ready && p.kh.Load() && p.readClock(ctx) {
+			base = base.Add(siteclock.ReadPeriod)
+		} else {
+			base = base.Add(pollEvery)
+		}
+		if now := p.clock(); base.Before(now) {
+			base = now // after a stall: no burst of catch-up reads
+		}
+	}
+}
+
+// readClock reads the clock block once: recorded (as the settings round
+// did) and handed on as a reading.
+func (p *poller) readClock(ctx context.Context) bool {
+	vals, sent, answered, err := p.timedRead(ctx, fnHoldingRead, siteclock.RegClock, siteclock.ClockRegs)
+	if err != nil {
+		return false
+	}
+	p.recordRegs(answered, siteclock.RegClock, vals)
+	var rtc [siteclock.ClockRegs]int
+	for i, v := range vals {
+		rtc[i] = int(v)
+	}
+	p.addClock(siteclock.Sample{RTC: rtc, Sent: sent, Answered: answered})
+	return true
+}
+
+// timedRead is readTimed, or read timed around the call.
+func (p *poller) timedRead(ctx context.Context, fn, addr, count int) ([]uint16, time.Time, time.Time, error) {
+	if p.readTimed != nil {
+		return p.readTimed(ctx, fn, addr, count)
+	}
+	sent := p.clock()
+	vals, err := p.read(ctx, fn, addr, count)
+	return vals, sent, p.clock(), err
+}
+
+// sleepUntil waits until at (false: ctx ended first).
+func sleepUntil(ctx context.Context, clock func() time.Time, at time.Time) bool {
+	d := at.Sub(clock())
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 // pollTarget is the active flow (local or mirrored) once it has been
@@ -416,29 +525,36 @@ func (s *Service) pollTarget(now time.Time) (string, bool) {
 
 // pollRead is one holding-register block read through the gateway.
 func (s *Service) pollRead(ctx context.Context, fn, addr, count int) ([]uint16, error) {
+	vals, _, _, err := s.pollReadTimed(ctx, fn, addr, count)
+	return vals, err
+}
+
+// pollReadTimed is pollRead with when the gateway sent the request and
+// took its answer.
+func (s *Service) pollReadTimed(ctx context.Context, fn, addr, count int) ([]uint16, time.Time, time.Time, error) {
 	id, err := s.gw.Submit(ctx, gateway.Command{
 		Kind:   gateway.KindRead,
 		Params: map[gateway.Param]int{gateway.ParamFn: fn, gateway.ParamAddr: addr, gateway.ParamCount: count},
 		Origin: gateway.OriginPoll,
 	})
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, time.Time{}, err
 	}
 	wctx, cancel := context.WithTimeout(ctx, pollWait)
 	defer cancel()
 	res, err := s.gw.Wait(wctx, id)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, time.Time{}, err
 	}
 	if res.Status != gateway.StatusAcked {
-		return nil, fmt.Errorf("poll read @%d: %s %s", addr, res.Status, res.Detail)
+		return nil, time.Time{}, time.Time{}, fmt.Errorf("poll read @%d: %s %s", addr, res.Status, res.Detail)
 	}
 	if len(res.Registers) != count {
-		return nil, fmt.Errorf("poll read @%d: %d registers, want %d", addr, len(res.Registers), count)
+		return nil, time.Time{}, time.Time{}, fmt.Errorf("poll read @%d: %d registers, want %d", addr, len(res.Registers), count)
 	}
 	out := make([]uint16, count)
 	for i, rv := range res.Registers {
 		out[i] = rv.Value
 	}
-	return out, nil
+	return out, res.SentAt, res.AnsweredAt, nil
 }

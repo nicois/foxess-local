@@ -18,6 +18,7 @@ import (
 	"foxesslocal/internal/policy"
 	"foxesslocal/internal/scan"
 	"foxesslocal/internal/settings"
+	"foxesslocal/internal/siteclock"
 	"foxesslocal/internal/socest"
 	"foxesslocal/internal/store"
 	"foxesslocal/internal/wincap"
@@ -158,7 +159,9 @@ type Server struct {
 	ovWake  chan struct{}
 	// notices queues automations' notices (D-030; WithNotifier); nil:
 	// not offered. noticeSent is each token's sends in the last hour.
-	notices    NoticeSender
+	notices NoticeSender
+	// clockEst is the inverter clock's sub-second estimate (nil: none)
+	clockEst   ClockEstimator
 	noticeMu   sync.Mutex
 	noticeSent map[string][]time.Time
 }
@@ -183,6 +186,17 @@ type SocEstimator interface {
 // measured capacity; without it both are null.
 func WithSocEstimate(e SocEstimator) ServerOption {
 	return func(s *Server) { s.socEst = e }
+}
+
+// ClockEstimator is the inverter clock's sub-second estimate from its
+// readings (siteclock.Tracker).
+type ClockEstimator interface {
+	Estimate(loc *time.Location) (siteclock.ClockEstimate, bool)
+}
+
+// WithClockEstimate gives /config the clock's sub-second estimate.
+func WithClockEstimate(e ClockEstimator) ServerOption {
+	return func(s *Server) { s.clockEst = e }
 }
 
 // WithInfo overrides the /config server facts (version, retention)

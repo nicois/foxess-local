@@ -20,6 +20,9 @@ type rtCommand struct {
 	status       Status
 	detail       string
 	reads        []readReq // pending read-phase requests (FIFO)
+	// readSentAt / readAnsweredAt: the last read request's injection and
+	// its answer (Result.SentAt / AnsweredAt)
+	readSentAt, readAnsweredAt time.Time
 	// writes: injected, awaiting their ACK — at most one in flight
 	// (the write phase paces on the device's echoes).
 	writes []writeReq
@@ -150,6 +153,7 @@ func (g *Gateway) ackReadLocked(rt *rtCommand, p []byte) error {
 			ErrEchoMismatch, bc, req.addr, req.cnt)
 	}
 	rt.lastActivity = g.clock()
+	rt.readAnsweredAt = rt.lastActivity
 	rt.reads = rt.reads[1:]
 	for i := range req.cnt {
 		v := int(p[3+2*i])<<byteShift | int(p[4+2*i])
@@ -180,6 +184,7 @@ func (g *Gateway) injectReadLocked(rt *rtCommand) error {
 		fn = byte(rt.cmd.Params[ParamFn])
 	}
 	fr := modbusFrame(g.envFn, readPDU(fn, r.addr, r.cnt))
+	rt.readSentAt = g.clock()
 	if err := g.inj.InjectS2C(g.flow, fr.Raw); err != nil {
 		return fmt.Errorf("gateway: inject read: %w", err)
 	}

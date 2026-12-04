@@ -3297,10 +3297,30 @@ components:
           type: number
           nullable: true
           description: >-
-            The inverter's clock (0x9C40 ×6, read with the settings) minus
-            the site zone's time at the last read, in seconds; positive when
-            the inverter is ahead. Null before the first read or while no
-            site zone is chosen.
+            The inverter's clock (0x9C40 ×6, read every 5 min on its own
+            timer) minus the site zone's time at the last read, in whole
+            seconds; positive when the inverter is ahead. Null before the
+            first read or while no site zone is chosen.
+        inverter_clock:
+          type: [object, 'null']
+          description: >-
+            The same offset to a fraction of a second. Each clock read is
+            timed so the inverter's second is predicted to turn over at the
+            middle of the current bounds, so its answer (the second before
+            or after) halves them; drift rates up to ±10 s a day are
+            allowed for. Typically 0.15 s wide after half an hour and the
+            read round trip after two. Null without a site zone or two
+            readings; readings before a clock write are dropped.
+          required: [at, offset_s, lo_s, hi_s, drift_s_per_day, readings_agreeing, readings, round_trip_ms]
+          properties:
+            at: { type: string, format: date-time, description: The newest reading the offset refers to. }
+            offset_s: { type: number, description: "The middle of the bounds (positive: the inverter is ahead)." }
+            lo_s: { type: number, description: The offset is at least this. }
+            hi_s: { type: number, description: The offset is less than this. }
+            drift_s_per_day: { type: [number, 'null'], description: "How fast the offset grows; null until the readings span long enough to fit it." }
+            readings_agreeing: { type: integer, description: The readings consistent with the bounds (the rest disagree with them and are left out). }
+            readings: { type: integer, description: The readings from the last 6 hours (since the last clock write). }
+            round_trip_ms: { type: number, description: The median read round trip. }
     Settings:
       type: object
       required: [settings]

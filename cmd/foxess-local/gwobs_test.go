@@ -2,9 +2,11 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"foxesslocal/internal/api"
 	"foxesslocal/internal/gateway"
+	"foxesslocal/internal/siteclock"
 )
 
 // TestGwObsReadsPublishNothing: reads change no configuration — an
@@ -36,5 +38,30 @@ func TestGwObsReadsPublishNothing(t *testing.T) {
 	h.gwObs(gateway.Result{ID: "r2", Kind: gateway.KindRead, Origin: "api", Status: gateway.StatusFailed, Detail: "modbus exception 2"})
 	if n := busLen(h.bus); n != 1 {
 		t.Fatalf("a failed probe published %d events, want 1 alert", n)
+	}
+}
+
+// TestGwObsClockWriteResetsEstimate (owner, 2026-12-04): a clock write
+// — the syncer's or POST /clock/set, acked or not (a failed or expired
+// one may have landed) — drops the clock readings taken before it: they
+// describe the clock as it was. A refused-before-sending write never
+// reaches the observer.
+func TestGwObsClockWriteResetsEstimate(t *testing.T) {
+	for _, st := range []gateway.Status{gateway.StatusAcked, gateway.StatusFailed, gateway.StatusExpired} {
+		now := time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)
+		h := &handle{bus: api.NewBus(), clk: func() time.Time { return now }, clockTrack: &siteclock.Tracker{}}
+		h.clockTrack.Add(siteclock.Sample{Sent: now.Add(-time.Minute), Answered: now.Add(-time.Minute + 30*time.Millisecond)})
+		h.gwObs(gateway.Result{ID: "r1", Kind: gateway.KindRead, Origin: gateway.OriginPoll, Status: gateway.StatusAcked})
+		if n := len(h.clockTrack.Samples()); n != 1 {
+			t.Fatalf("a read dropped the readings (%d left)", n)
+		}
+		if st == gateway.StatusAcked {
+			h.gwObs(gateway.Result{ID: "c1", Kind: gateway.KindClock, Status: st})
+		} else {
+			h.clockWriteDone(gateway.Result{ID: "c1", Kind: gateway.KindClock, Status: st}) // gwObs's first step
+		}
+		if n := len(h.clockTrack.Samples()); n != 0 {
+			t.Fatalf("%s clock write: %d readings kept", st, n)
+		}
 	}
 }

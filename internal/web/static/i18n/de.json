@@ -827,5 +827,12 @@
   "Clock keeping": "Uhrzeitpflege",
   "foxesslocal sets the inverter's clock to the site's time when it is off by at least this much (at most once an hour, and only while this machine's clock is synchronised). The inverter runs its schedule on its clock. The FoxESS cloud set it to the second every few hours.": "foxesslocal stellt die Uhr des Wechselrichters auf die Zeit des Standorts, wenn sie mindestens so weit abweicht (höchstens einmal pro Stunde und nur, solange die Uhr dieses Rechners synchronisiert ist). Der Wechselrichter führt seinen Zeitplan nach seiner Uhr aus. Die FoxESS-Cloud stellte sie alle paar Stunden sekundengenau.",
   "Tolerance (seconds)": "Toleranz (Sekunden)",
-  "Currently {n} s ({source}).": "Derzeit {n} s ({source})."
+  "Currently {n} s ({source}).": "Derzeit {n} s ({source}).",
+  "Inverter clock, measured": "Wechselrichter-Uhr, gemessen",
+  "{off} s ± {pm} s": "{off} s ± {pm} s",
+  "drift not known yet": "Gang noch unbekannt",
+  "drifts {d} s a day": "geht {d} s pro Tag",
+  "{n} of {m} readings agree": "{n} von {m} Messungen stimmen überein",
+  "{n} s ahead of the site's time": "{n} s vor der Zeit des Standorts",
+  "{n} s behind the site's time": "{n} s hinter der Zeit des Standorts"
 }

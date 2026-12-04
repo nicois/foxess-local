@@ -120,6 +120,9 @@ type handle struct {
 	live     *liveness.Tracker  // online = a session up and fresh telemetry
 	tok      *api.TokenStore    // flushed on shutdown (token last_used)
 	set      *settings.Settings // the UI-settable settings over the config (F12)
+	// clockTrack keeps the inverter clock's readings for its sub-second
+	// estimate (the poller fills it; a clock write resets it)
+	clockTrack *siteclock.Tracker
 	// scanner runs read-only device scans (F8)
 	scanner *scan.Scanner
 	cfg     *config.Config
@@ -196,7 +199,7 @@ func run(cfg *config.Config, opts ...runOption) (*handle, error) {
 		_ = st.Close()
 		return nil, err
 	}
-	h := &handle{cfg: cfg, clk: clk, st: st, fwd: fwd, set: set, prox: p, proxOwned: proxOwned, bus: api.NewBus()}
+	h := &handle{cfg: cfg, clk: clk, st: st, fwd: fwd, set: set, prox: p, proxOwned: proxOwned, bus: api.NewBus(), clockTrack: &siteclock.Tracker{}}
 	h.bus.SetMaxSubscribers(maxStreams)
 	h.maint = forward.NewMaintenance(st, clk, func() policy.ForwardMode {
 		m, _, _ := h.fwd.Get()
@@ -453,7 +456,8 @@ func (h *handle) buildService(p *prox.Prox) error {
 	svc = framesvc.New(p.Ladder.Hooks, h.st, h.gw, h.posture, h.clk,
 		framesvc.WithServePolicy(servePolicy{h: h}),
 		framesvc.WithCapture(h.capt.Chunk),
-		framesvc.WithObserver(h.svcObs)) // publishes to the injector's slot via svc
+		framesvc.WithObserver(h.svcObs), // publishes to the injector's slot via svc
+		framesvc.WithClockTracker(h.clockTrack, h.siteZone))
 	h.svc = svc
 	return nil
 }
@@ -495,7 +499,8 @@ func (h *handle) buildMux(cfg *config.Config, tok *api.TokenStore) http.Handler 
 	h.scanner = scan.New(scan.GatewayReader(h.gw, scanOrigin), h.clk)
 	h.notifier = notify.New(h.notifyTargets, h.clk, notify.WithOutbox(storeOutbox{h.st}), notify.WithJournal(api.NoticeJournal(h.st, h.bus)))
 	apiH := api.New(h.st, h.gw, h.maint, tok, h.fwd, h.bus, h.clk, api.WithInfo(info), api.WithUpdate(h.upd), api.WithScanner(h.scanner), api.WithCaptures(h.capt), api.WithFirmware(h.fw),
-		api.WithReadyChecks(h.readyChecks), api.WithNoInverter(func() bool { return noInverter(gateEnvPath) }), api.WithNotifier(h.notifier), api.WithSocEstimate(&h.soc.est))
+		api.WithReadyChecks(h.readyChecks), api.WithNoInverter(func() bool { return noInverter(gateEnvPath) }), api.WithNotifier(h.notifier), api.WithSocEstimate(&h.soc.est),
+		api.WithClockEstimate(h.clockTrack))
 	h.apiSrv = apiH
 	// the battery forecast follows a force discharge until its expected end
 	fd := apiH.ForceDischargeNow
@@ -910,10 +915,21 @@ func (h *handle) saveFirmware(t frame.FwTask) {
 	h.fw.Enqueue(t)
 }
 
+// clockWriteDone drops the clock readings taken before a clock write
+// (the syncer's or POST /clock/set) once it ends — acked, or failed or
+// expired, as those may have landed: they describe the clock as it was.
+// The gateway runs one command at a time, so no clock read straddles it.
+func (h *handle) clockWriteDone(res gateway.Result) {
+	if res.Kind == gateway.KindClock && h.clockTrack != nil {
+		h.clockTrack.Written(h.clk())
+	}
+}
+
 // gwObs maps a command's terminal state onto the bus (acked → the
 // config event "confirmed register change — ours"; failed/expired → the
 // alert).
 func (h *handle) gwObs(res gateway.Result) {
+	h.clockWriteDone(res)
 	// Reads change no configuration (no config event); a failed poll is
 	// retried next tick (no alert — an outage must not storm the feed).
 	if res.Kind == gateway.KindRead &&

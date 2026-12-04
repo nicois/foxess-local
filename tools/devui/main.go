@@ -43,6 +43,7 @@ import (
 	"foxesslocal/internal/notify"
 	"foxesslocal/internal/policy"
 	"foxesslocal/internal/settings"
+	"foxesslocal/internal/siteclock"
 	"foxesslocal/internal/socest"
 	"foxesslocal/internal/store"
 	"foxesslocal/internal/web"
@@ -95,7 +96,8 @@ func main() {
 		Version: *version, RawHours: 72, BucketDays: 365, Settings: set,
 	}), api.WithNotifier(notifier),
 		api.WithCaptures(wincap.New(filepath.Join(dir, "captures"), 256<<20, time.Now, "devui")),
-		api.WithFirmware(demoFirmware(filepath.Join(dir, "firmware"))))
+		api.WithFirmware(demoFirmware(filepath.Join(dir, "firmware"))),
+		api.WithClockEstimate(demoClock(time.Now())))
 	go apiH.RunOverrides(context.Background())
 	go apiH.RunActiveMode(context.Background())
 	go live(st, bus, &est, func() int { return set.Get().CapacityWh })
@@ -337,6 +339,28 @@ var meter2Peak, pvPeak int32
 // publishes the snapshot event the UI's live view runs on (the app's
 // seedClock records the inverter's clock reading Melbourne wall time (no
 // site zone is set, so Setup asks for one).
+// demoClock is two hours of clock readings, each aimed as the service
+// aims them (siteclock.NextRead), from an inverter clock 2.4 s fast that
+// gains 1.8 s a day: the Site page's measured offset.
+func demoClock(now time.Time) *siteclock.Tracker {
+	tr := &siteclock.Tracker{}
+	mel, err := time.LoadLocation("Australia/Melbourne")
+	if err != nil {
+		return tr
+	}
+	t0 := now.Add(-2 * time.Hour)
+	off := func(t time.Time) time.Duration {
+		return 2400*time.Millisecond + time.Duration(1.8*float64(time.Second)*t.Sub(t0).Hours()/24)
+	}
+	for i := range 24 {
+		e, ok := tr.Estimate(mel)
+		sent := siteclock.NextRead(e, ok, t0.Add(time.Duration(i)*siteclock.ReadPeriod), float64(i%7)/7)
+		at := sent.Add(15 * time.Millisecond)
+		tr.Add(siteclock.Sample{RTC: siteclock.Wall(mel, at.Add(off(at)).Truncate(time.Second)), Sent: sent, Answered: sent.Add(31 * time.Millisecond)})
+	}
+	return tr
+}
+
 func seedClock(st *store.Store, now time.Time) {
 	mel, err := time.LoadLocation("Australia/Melbourne")
 	if err != nil {

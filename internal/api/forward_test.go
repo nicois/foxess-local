@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"foxesslocal/internal/settings"
+	"foxesslocal/internal/siteclock"
 )
 
 // TestForwardModeSet: PUT (installer) changes the seam, responds with
@@ -136,5 +137,48 @@ func TestConfigClock(t *testing.T) {
 	get()
 	if body.ClockOffset == nil || *body.ClockOffset != 90 || body.SiteZone == nil || *body.SiteZone != testZone {
 		t.Fatalf("inverter_clock_offset_s: %v, want 90", body.ClockOffset)
+	}
+}
+
+// TestConfigClockEstimate (owner, 2026-12-04): /config carries the
+// clock's sub-second estimate from the clock readings (siteclock): the
+// offset, its bounds, the drift once known, and how many readings agree;
+// null without a site zone or readings.
+func TestConfigClockEstimate(t *testing.T) {
+	h := newHarness(t)
+	set := withSettings(t, h)
+	tr := &siteclock.Tracker{}
+	h.srv.clockEst = tr
+	type estView struct {
+		OffsetS      float64  `json:"offset_s"`
+		LoS          float64  `json:"lo_s"`
+		HiS          float64  `json:"hi_s"`
+		DriftSPerDay *float64 `json:"drift_s_per_day"`
+		Used         int      `json:"readings_agreeing"`
+		Considered   int      `json:"readings"`
+	}
+	var body struct {
+		Est *estView `json:"inverter_clock"`
+	}
+	get := func() {
+		body.Est = nil
+		decodeJSON(t, h.do(t, httpGet, "/api/v1/config", RoleReadOnly, nil), &body)
+	}
+	mel, _ := time.LoadLocation(testZone)
+	for i := range 6 { // the inverter 52.4 s fast, read at six phases
+		sent := testBase.Add(time.Duration(i) * (siteclock.ReadPeriod + 170*time.Millisecond))
+		tr.Add(siteclock.Sample{RTC: siteclock.Wall(mel, sent.Add(52400*time.Millisecond).Truncate(time.Second)), Sent: sent, Answered: sent.Add(30 * time.Millisecond)})
+	}
+	get()
+	if body.Est != nil {
+		t.Fatalf("estimate without a site zone: %+v", body.Est)
+	}
+	if err := set.Set(settings.KeySiteTimeZone, testZone, "installer"); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	e := body.Est
+	if e == nil || e.LoS > 52.4 || e.HiS < 52.4 || e.OffsetS < e.LoS || e.OffsetS > e.HiS || e.Used != 6 || e.Considered != 6 || e.DriftSPerDay != nil {
+		t.Fatalf("inverter_clock %+v", e)
 	}
 }

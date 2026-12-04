@@ -30,6 +30,7 @@ import (
 	"foxesslocal/internal/frame"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/policy"
+	"foxesslocal/internal/siteclock"
 	"foxesslocal/internal/store"
 )
 
@@ -165,6 +166,11 @@ type Service struct {
 	clock    func() time.Time
 	obs      Observer
 
+	// clockTrack keeps the clock readings, clockZone the site zone they
+	// are judged in (WithClockTracker; RunPoller keeps its own without)
+	clockTrack *siteclock.Tracker
+	clockZone  func() *time.Location
+
 	mu     sync.Mutex
 	flows  map[string]*flow
 	active string // connID currently registered with the gateway
@@ -212,6 +218,12 @@ type Option func(*Service)
 // records them while a window asks it to; f must be cheap and never block.
 func WithCapture(f func(connID string, s2c bool, data []byte)) Option {
 	return func(s *Service) { s.capture = f }
+}
+
+// WithClockTracker hands the clock readings to tr, judged in the site
+// zone (the API's clock estimate and the syncer share tr).
+func WithClockTracker(tr *siteclock.Tracker, zone func() *time.Location) Option {
+	return func(s *Service) { s.clockTrack, s.clockZone = tr, zone }
 }
 
 // WithServePolicy overrides the serve policy (default MirrorServe).

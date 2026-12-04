@@ -827,5 +827,12 @@
   "Clock keeping": "时钟维护",
   "foxesslocal sets the inverter's clock to the site's time when it is off by at least this much (at most once an hour, and only while this machine's clock is synchronised). The inverter runs its schedule on its clock. The FoxESS cloud set it to the second every few hours.": "当逆变器时钟与站点时间相差至少该值时，foxesslocal 会将其设为站点时间（每小时最多一次，且仅在本机时钟已同步时）。逆变器按其时钟运行计划。FoxESS 云端曾每隔几小时将其精确到秒地校准。",
   "Tolerance (seconds)": "容差（秒）",
-  "Currently {n} s ({source}).": "当前为 {n} 秒（{source}）。"
+  "Currently {n} s ({source}).": "当前为 {n} 秒（{source}）。",
+  "Inverter clock, measured": "逆变器时钟（实测）",
+  "{off} s ± {pm} s": "{off} 秒 ± {pm} 秒",
+  "drift not known yet": "漂移尚未确定",
+  "drifts {d} s a day": "每天漂移 {d} 秒",
+  "{n} of {m} readings agree": "{m} 次读数中 {n} 次一致",
+  "{n} s ahead of the site's time": "比站点时间快 {n} 秒",
+  "{n} s behind the site's time": "比站点时间慢 {n} 秒"
 }

@@ -121,3 +121,29 @@ func TestReadExceptionFails(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// TestReadTimes (owner, 2026-12-04): a read's result carries when its
+// request went to the session and when its answer came back — the
+// window in which the inverter sampled the registers. The clock
+// estimate (siteclock) bounds the inverter's sub-second offset with it.
+func TestReadTimes(t *testing.T) {
+	clk := &vclock{now: fixedNow()}
+	gw, _ := newTestGW(t, clk)
+	gw.SetFlow("c1")
+	sent := clk.now
+	id, err := gw.Submit(t.Context(), readCmd(3, 40000, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.now = clk.now.Add(31 * time.Millisecond)
+	if err := ack(gw, id, []byte{0x01, 0x03, 0x02, 0x07, 0xea}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := gw.Wait(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.SentAt.Equal(sent) || !res.AnsweredAt.Equal(sent.Add(31*time.Millisecond)) {
+		t.Fatalf("sent %v answered %v, want %v and +31ms", res.SentAt, res.AnsweredAt, sent)
+	}
+}

@@ -2883,6 +2883,7 @@ function zonePanel(ctx, cfg, n) {
     <button type="button" class="cmd" data-action="setup-zone">${esc(tr("Save time zone"))}</button>
     ${cfg ? `<dl class="kv">
       <div><dt>${esc(tr("Inverter clock"))}</dt><dd>${clockOffsetText(off, cfg.site_time_zone)}</dd></div>
+      ${cfg.inverter_clock ? `<div><dt>${esc(tr("Inverter clock, measured"))}</dt><dd>${clockEstimateText(cfg.inverter_clock)}</dd></div>` : ""}
       <div><dt>${esc(tr("This machine's time zone"))}</dt><dd>${esc(cfg.time_zone)} ${utcOffset(cfg.utc_offset_s)}</dd></div>
     </dl>
     ${cfg.site_time_zone && off != null && Math.abs(off) >= 60
@@ -3779,6 +3780,18 @@ function utcOffset(s) {
   return `UTC${s < 0 ? "−" : "+"}${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+// clockEstimateText: the inverter clock's offset to a fraction of a
+// second (GET /config inverter_clock): "+52.43 s ± 0.04 s · drifts
+// +1.2 s a day · 23 of 24 readings agree".
+function clockEstimateText(e) {
+  const sign = (x, n) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(n);
+  const parts = [tr("{off} s ± {pm} s", { off: sign(e.offset_s, 2), pm: ((e.hi_s - e.lo_s) / 2).toFixed(2) })];
+  parts.push(e.drift_s_per_day == null ? tr("drift not known yet")
+    : tr("drifts {d} s a day", { d: sign(e.drift_s_per_day, 1) }));
+  parts.push(tr("{n} of {m} readings agree", { n: e.readings_agreeing, m: e.readings }));
+  return esc(parts.join(" · "));
+}
+
 // clockOffsetText: the inverter's clock against this machine's (audit
 // R8). Schedule windows run on this machine's clock; a large difference
 // means a wrong host zone or an inverter clock to set.
@@ -3786,7 +3799,8 @@ function clockOffsetText(d, zone) {
   if (!zone) return esc(tr("not compared: no site time zone"));
   if (d == null) return esc(tr("not read yet"));
   const a = Math.abs(d);
-  if (a < 60) return esc(tr("in step with the site's time"));
+  if (a < 1) return esc(tr("in step with the site's time"));
+  if (a < 60) return esc(d > 0 ? tr("{n} s ahead of the site's time", { n: Math.round(a) }) : tr("{n} s behind the site's time", { n: Math.round(a) }));
   const t = a >= 3600 ? (a / 3600).toFixed(1) + " h" : Math.round(a / 60) + " min";
   return `<span class="warn">${esc(d > 0
     ? tr("{d} ahead of the site's time — see Setup", { d: t })

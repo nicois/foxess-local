@@ -22,6 +22,17 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- The inverter's clock is measured to a fraction of a second. Its
+  clock shows whole seconds, so each 5-minute read is timed to land
+  where the inverter's second is expected to turn over, and its answer
+  halves the uncertainty: about ±0.08 s after half an hour, a few
+  hundredths of a second after two hours. The drift rate follows once
+  the readings span a few hours. System → Site shows it under
+  "Inverter clock, measured"; API: `GET /api/v1/config`
+  `inverter_clock`. The clock is now read on its own timer rather than
+  with the settings (the same number of reads). Corrections still act
+  on whole seconds.
+
 - Firmware files are kept. When the cloud asks the inverter to update
   its firmware, foxess-local downloads the file from the task's address
   at once, whether the task was blocked or passed (the address dies
