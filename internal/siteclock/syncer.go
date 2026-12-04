@@ -13,6 +13,9 @@ const (
 	SyncEvery = time.Minute
 	// minGap: at most one automatic write per hour.
 	minGap = time.Hour
+	// DefaultTolerance: a smaller difference is left alone (owner,
+	// 2026-12-04: the cloud set the clock to the second every few hours).
+	DefaultTolerance = 5 * time.Second
 )
 
 // Syncer keeps the inverter's clock to the site's time (owner,
@@ -29,6 +32,10 @@ type Syncer struct {
 	Set   func(ctx context.Context, wall [6]int) error
 	Audit func(detail string) // one row per write, and per held state
 	Clock func() time.Time
+	// Tolerance is the smallest difference corrected (the installer's
+	// site.clock_tolerance_s); nil or ≤ 0: DefaultTolerance. A difference
+	// from it up to DriftMax is drift.
+	Tolerance func() time.Duration
 
 	lastWrite time.Time // when the last write was attempted
 	held      string    // the last held state audited ("" = none)
@@ -63,8 +70,11 @@ func (s *Syncer) Tick(ctx context.Context) {
 	off := describe(v.Off, zone)
 	switch v.Kind {
 	case InStep:
-		s.held = ""
-		return
+		if v.Off.Abs() < s.tolerance() {
+			s.held = ""
+			return
+		}
+		v.Kind = Drift // under a minute, but past the tolerance
 	case Unexplained, Invalid:
 		s.hold(fmt.Sprintf("the inverter's clock is %s: not corrected automatically (set it from Setup if %s is right)", off, zone))
 		return
@@ -89,6 +99,16 @@ func (s *Syncer) Tick(ctx context.Context) {
 		detail += ": " + err.Error()
 	}
 	s.Audit(detail)
+}
+
+// tolerance is the smallest difference corrected now.
+func (s *Syncer) tolerance() time.Duration {
+	if s.Tolerance != nil {
+		if d := s.Tolerance(); d > 0 {
+			return d
+		}
+	}
+	return DefaultTolerance
 }
 
 // hold audits a held state once (not every tick).

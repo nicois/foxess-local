@@ -822,5 +822,10 @@
   "Held: this kind of message needs a maintenance window, even with cloud forwarding “{mode}”.": "已暂扣：即使云端转发为“{mode}”，此类消息也需要维护窗口。",
   "Allowed: a maintenance window is open.": "已允许：维护窗口已打开。",
   "Blocked: cloud forwarding is “{mode}”.": "已阻止：云端转发为“{mode}”。",
-  "Blocked: the cloud-forwarding mode is not recognised.": "已阻止：无法识别云端转发模式。"
+  "Blocked: the cloud-forwarding mode is not recognised.": "已阻止：无法识别云端转发模式。",
+  "enter a whole number of seconds from 2 to 60": "请输入 2 到 60 之间的整数秒",
+  "Clock keeping": "时钟维护",
+  "foxesslocal sets the inverter's clock to the site's time when it is off by at least this much (at most once an hour, and only while this machine's clock is synchronised). The inverter runs its schedule on its clock. The FoxESS cloud set it to the second every few hours.": "当逆变器时钟与站点时间相差至少该值时，foxesslocal 会将其设为站点时间（每小时最多一次，且仅在本机时钟已同步时）。逆变器按其时钟运行计划。FoxESS 云端曾每隔几小时将其精确到秒地校准。",
+  "Tolerance (seconds)": "容差（秒）",
+  "Currently {n} s ({source}).": "当前为 {n} 秒（{source}）。"
 }

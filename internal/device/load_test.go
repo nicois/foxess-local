@@ -85,3 +85,23 @@ func TestGatewayAuthorizer(t *testing.T) {
 		t.Fatalf("after clearing: %v, want unverified", err)
 	}
 }
+
+// TestGatewayAuthorizerClock: the clock feature's check reads the
+// inverter's clock (40000 ×6) the poller stores, so a verified device's
+// clock write is allowed once the clock is read. (Before, the evaluation
+// never read 40000: the clock stayed "pending" and every clock write —
+// the drift correction, POST /clock/set — was refused.)
+func TestGatewayAuthorizerClock(t *testing.T) {
+	clk := gateway.Command{Kind: gateway.KindClock, Params: map[gateway.Param]int{}}
+	st := openStore(t)
+	seedReference(st, 0x173)
+	authz := GatewayAuthorizer(st)
+	if err := authz(clk); !errors.Is(err, ErrNotIdentified) {
+		t.Fatalf("clock not read: %v, want not identified", err)
+	}
+	st.RecordRegisters(time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC), 40000, []uint16{2026, 11, 16, 23, 0, 5})
+	st.Flush()
+	if err := authz(clk); err != nil {
+		t.Fatalf("clock read: %v", err)
+	}
+}

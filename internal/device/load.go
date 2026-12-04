@@ -22,8 +22,8 @@ type Snapshot struct {
 const classSnap01 = frame.KindSnap01
 
 // compatRanges are the register ranges the evaluation reads: identity,
-// the KH live blocks, the settings, the scheduler.
-var compatRanges = [][2]int{{30000, 30018}, {31000, 31054}, {41000, 41046}, {41200, 41202}, {48000, 48089}}
+// the KH live blocks, the clock, the settings, the scheduler.
+var compatRanges = [][2]int{{30000, 30018}, {31000, 31054}, {40000, 40005}, {41000, 41046}, {41200, 41202}, {48000, 48089}}
 
 // Load builds the current device view from the store.
 func Load(st *store.Store) (Snapshot, error) {

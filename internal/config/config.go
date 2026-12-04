@@ -39,7 +39,7 @@ var UISettable = append([]string{
 	"notify.webhook_url", "notify.ntfy_url",
 	"store.write_delay_s", "writes.burst", "writes.recharge_per_hour",
 	"update.check_interval_h", "update.prerelease", "update.auto_apply", "site.time_zone",
-	"site.meter2_label",
+	"site.meter2_label", "site.clock_tolerance_s",
 	"alerts.soc_threshold_pct", "alerts.soc_horizon_min", "alerts.soc_p_value", "alerts.soc_window_min",
 }, quirks.Keys()...)
 
@@ -268,6 +268,23 @@ type Site struct {
 	// "ac_solar" (AC-coupled solar, the default), "generator", or the
 	// installer's own words (CheckMeter2Label). Unset = ac_solar.
 	Meter2Label string `toml:"meter2_label"`
+	// ClockToleranceS is how far, in seconds, the inverter's clock may be
+	// off before foxess-local sets it (default DefaultClockToleranceS;
+	// 2–60).
+	ClockToleranceS *int `toml:"clock_tolerance_s"`
+}
+
+// DefaultClockToleranceS is the default clock tolerance (owner,
+// 2026-12-04: the cloud set the clock to the second every few hours).
+const DefaultClockToleranceS = 5
+
+// ClockTolerance is the clock tolerance in seconds (the default when
+// unset).
+func (s Site) ClockTolerance() int {
+	if s.ClockToleranceS != nil {
+		return *s.ClockToleranceS
+	}
+	return DefaultClockToleranceS
 }
 
 // The meter-2 label presets (the web UI translates them; any other value

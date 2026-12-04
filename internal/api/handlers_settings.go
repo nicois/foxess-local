@@ -33,7 +33,7 @@ var settingsOrder = []string{
 	settings.KeyWriteDelay, settings.KeyWriteBurst, settings.KeyWriteRecharge,
 	settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
 	settings.KeyUpdateInterval, settings.KeyUpdatePrerelease, settings.KeyUpdateAutoApply,
-	settings.KeySiteTimeZone, settings.KeyMeter2Label,
+	settings.KeySiteTimeZone, settings.KeyMeter2Label, settings.KeyClockTolerance,
 }
 
 func init() { settingsOrder = append(settingsOrder, quirks.Keys()...) }
@@ -117,6 +117,7 @@ func (s *Server) settingsBody(a SettingsAdmin, tk Token) settingsView {
 		settings.KeyUpdateAutoApply:  v.UpdateAutoApply,
 		settings.KeySiteTimeZone:     nil,
 		settings.KeyMeter2Label:      v.Meter2Label,
+		settings.KeyClockTolerance:   int(v.ClockTolerance / time.Second),
 	}
 	if v.SiteZone != nil {
 		vals[settings.KeySiteTimeZone] = v.SiteZone.String()
@@ -248,7 +249,7 @@ func settingValue(key string, raw json.RawMessage) (string, error) {
 		}
 		return strconv.Itoa(n), nil
 	case settings.KeyWriteDelay, settings.KeyWriteBurst, settings.KeyWriteRecharge, settings.KeySocThreshold, settings.KeySocHorizon, settings.KeySocPValue, settings.KeySocWindow,
-		settings.KeyUpdateInterval:
+		settings.KeyUpdateInterval, settings.KeyClockTolerance:
 		var f float64
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return "", errors.New("must be a number, or null")

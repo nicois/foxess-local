@@ -822,5 +822,10 @@
   "Held: this kind of message needs a maintenance window, even with cloud forwarding “{mode}”.": "Zurückgehalten: Diese Art Nachricht braucht ein Wartungsfenster, auch bei Cloud-Weiterleitung „{mode}“.",
   "Allowed: a maintenance window is open.": "Erlaubt: Ein Wartungsfenster ist geöffnet.",
   "Blocked: cloud forwarding is “{mode}”.": "Blockiert: Die Cloud-Weiterleitung steht auf „{mode}“.",
-  "Blocked: the cloud-forwarding mode is not recognised.": "Blockiert: Der Modus der Cloud-Weiterleitung ist unbekannt."
+  "Blocked: the cloud-forwarding mode is not recognised.": "Blockiert: Der Modus der Cloud-Weiterleitung ist unbekannt.",
+  "enter a whole number of seconds from 2 to 60": "eine ganze Zahl von Sekunden zwischen 2 und 60 eingeben",
+  "Clock keeping": "Uhrzeitpflege",
+  "foxesslocal sets the inverter's clock to the site's time when it is off by at least this much (at most once an hour, and only while this machine's clock is synchronised). The inverter runs its schedule on its clock. The FoxESS cloud set it to the second every few hours.": "foxesslocal stellt die Uhr des Wechselrichters auf die Zeit des Standorts, wenn sie mindestens so weit abweicht (höchstens einmal pro Stunde und nur, solange die Uhr dieses Rechners synchronisiert ist). Der Wechselrichter führt seinen Zeitplan nach seiner Uhr aus. Die FoxESS-Cloud stellte sie alle paar Stunden sekundengenau.",
+  "Tolerance (seconds)": "Toleranz (Sekunden)",
+  "Currently {n} s ({source}).": "Derzeit {n} s ({source})."
 }

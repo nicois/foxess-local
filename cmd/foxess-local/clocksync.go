@@ -49,7 +49,17 @@ func (h *handle) clockSyncer() *siteclock.Syncer {
 		Set:        h.setClock,
 		Audit:      func(d string) { h.st.RecordAudit(h.clk(), audKindClock, d) },
 		Clock:      h.clk,
+		Tolerance:  h.clockTolerance,
 	}
+}
+
+// clockTolerance is the installer's clock tolerance (settings; the
+// syncer's default without them).
+func (h *handle) clockTolerance() time.Duration {
+	if h.set == nil {
+		return 0
+	}
+	return h.set.Get().ClockTolerance
 }
 
 // setClock writes one wall time and waits for the inverter's echo.

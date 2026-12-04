@@ -3056,6 +3056,13 @@ async function setupAction(action) {
       if (await setupSave("/settings", "PUT", { "battery.soc_estimate": pick }, tr("saved"))) render();
       break;
     }
+    case "setup-clock-tol":
+    case "setup-clock-tol-reset": {
+      const n = action.endsWith("-reset") ? null : Number(byId("setup-clock-tol").value);
+      if (n !== null && !(Number.isInteger(n) && n >= 2 && n <= 60)) { toast(tr("enter a whole number of seconds from 2 to 60"), "warn"); return; }
+      if (await setupSave("/settings", "PUT", { "site.clock_tolerance_s": n }, tr("saved"))) render();
+      break;
+    }
     case "setup-zone": {
       const z = byId("setup-zone").value.trim();
       if (!z) { toast(tr("choose the inverter's time zone"), "warn"); return; }
@@ -3465,6 +3472,7 @@ async function renderSite() {
   ${pageHead(tr("Site"))}
   <section class="stack">
     ${zonePanel(ctx, cfg)}
+    ${clockTolerancePanel(ctx)}
     ${capacityPanel(ctx)}
     ${socEstimatePanel(ctx)}
     ${meter2Panel(ctx)}
@@ -3497,6 +3505,22 @@ function socEstimatePanel(ctx) {
     <div class="btn-row">
       <button type="button" class="cmd" data-action="setup-soc-estimate">${esc(tr("Save"))}</button>
       ${ctx.src("battery.soc_estimate") === "ui" ? `<button type="button" class="ghost" data-action="setup-soc-estimate-reset">${esc(tr("Back to the default"))}</button>` : ""}
+    </div>
+  </article>`;
+}
+
+// clockTolerancePanel: how far the inverter's clock may be off before
+// foxesslocal sets it (site.clock_tolerance_s, an installer setting).
+function clockTolerancePanel(ctx) {
+  const cur = ctx.val("site.clock_tolerance_s") ?? 5;
+  return `<article class="panel field-panel">
+    ${stepHead(null, tr("Clock keeping"))}
+    <p class="muted small">${esc(tr("foxesslocal sets the inverter's clock to the site's time when it is off by at least this much (at most once an hour, and only while this machine's clock is synchronised). The inverter runs its schedule on its clock. The FoxESS cloud set it to the second every few hours."))}</p>
+    <label>${esc(tr("Tolerance (seconds)"))}<input type="number" id="setup-clock-tol" min="2" max="60" step="1" value="${esc(String(cur))}"></label>
+    <p class="muted small">${esc(tr("Currently {n} s ({source}).", { n: cur, source: SOURCE_TEXT[ctx.src("site.clock_tolerance_s")] ?? "" }))}</p>
+    <div class="btn-row">
+      <button type="button" class="cmd" data-action="setup-clock-tol">${esc(tr("Save"))}</button>
+      ${ctx.src("site.clock_tolerance_s") === "ui" ? `<button type="button" class="ghost" data-action="setup-clock-tol-reset">${esc(tr("Back to the default"))}</button>` : ""}
     </div>
   </article>`;
 }

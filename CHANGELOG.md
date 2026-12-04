@@ -49,6 +49,16 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- The inverter's clock is kept again. The write-safety checks never
+  read the inverter's clock, so the clock feature stayed "pending" and
+  every clock write was refused as "device not identified yet": the
+  automatic correction, Setup's "Set the inverter's clock" and `POST
+  /api/v1/clock/set`. With the cloud's own clock writes blocked outside
+  `full` mode, the clock drifted (52 s fast on one site).
+- The inverter's clock is set when it is 5 s or more off (it was 1
+  minute), as the FoxESS cloud kept it. An installer can change this
+  under System → Site → Clock keeping (2–60 s; setting
+  `site.clock_tolerance_s`, config `[site] clock_tolerance_s`).
 - A schedule window runs through its end minute, as the inverter does:
   12:00–12:29 covers 12:29, and 00:00–23:59 is all day. Before, "Running
   now" (`active_mode`) showed the default mode during each window's last

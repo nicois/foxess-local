@@ -1200,6 +1200,13 @@ paths:
         carries `?confirm=zone` — then `POST /clock/set` sets the
         inverter's clock to it.
 
+        `site.clock_tolerance_s` (installer; 2–60, default 5): how far,
+        in seconds, the inverter's clock may be off before foxess-local
+        sets it to the site's time (at most one write an hour, only from
+        an NTP-synchronised host; a difference over 5 min that is not a
+        missed daylight-saving change is still left to the owner). Applies
+        from the next minute's check.
+
         `site.meter2_label` (installer): what the second CT (meter 2)
         measures — `ac_solar` (AC-coupled solar, the default),
         `generator`, or the installer's own words (1–32 printable
@@ -1237,6 +1244,7 @@ paths:
                 update.auto_apply: { type: [boolean, 'null'] }
                 site.time_zone: { type: [string, 'null'], description: "An IANA zone name (Area/City)." }
                 site.meter2_label: { type: [string, 'null'], minLength: 1, maxLength: 32, description: "ac_solar, generator, or the installer's own words." }
+                site.clock_tolerance_s: { type: [integer, 'null'], minimum: 2, maximum: 60, description: "Installer. Seconds the inverter's clock may be off before it is set." }
                 quirks.eps_dropouts: { type: [boolean, 'null'], description: "Expert. See GET /quirks." }
               additionalProperties: false
       responses:

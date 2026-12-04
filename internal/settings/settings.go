@@ -47,8 +47,11 @@ const (
 
 	KeySiteTimeZone = "site.time_zone"
 	KeyMeter2Label  = "site.meter2_label"
-	Meter2ACSolar   = config.Meter2ACSolar
-	Meter2Generator = config.Meter2Generator
+	// KeyClockTolerance: how far the inverter's clock may be off, in
+	// seconds, before it is set (siteclock.Syncer).
+	KeyClockTolerance = "site.clock_tolerance_s"
+	Meter2ACSolar     = config.Meter2ACSolar
+	Meter2Generator   = config.Meter2Generator
 
 	keySetupCompleted = "setup.completed_at"
 	dbPrefix          = "ui."     // database keys: ui.<key>
@@ -89,6 +92,7 @@ var numeric = map[string]numRange{
 	KeySocPValue:      {0.001, 0.5, true, "a p-value from 0.001 to 0.5 (0.05 = 95 % confident)", true},
 	KeySocWindow:      {5, 240, false, "minutes from 5 to 240", true},
 	KeyUpdateInterval: {0, maxIntervalH, false, "hours from 0 (never) to 720 (30 days)", false},
+	KeyClockTolerance: {2, 60, false, "seconds from 2 to 60", false},
 }
 
 // maxIntervalH bounds the release-check interval (30 days).
@@ -141,6 +145,9 @@ type Values struct {
 	// SiteZone is the site's time zone (the inverter clock's and
 	// schedule's); nil until chosen.
 	SiteZone *time.Location
+	// ClockTolerance: a smaller difference between the inverter's clock
+	// and the site's time is left alone.
+	ClockTolerance time.Duration
 	// Meter2Label is what the second CT measures (config.Meter2ACSolar,
 	// config.Meter2Generator, or the installer's own words).
 	Meter2Label string
@@ -214,6 +221,7 @@ func New(st Store, cfg *config.Config, clock func() time.Time) (*Settings, error
 			KeyUpdateAutoApply:  strconv.FormatBool(cfg.Update.AutoApply),
 			KeySiteTimeZone:     cfg.Site.TimeZone,
 			KeyMeter2Label:      cfg.Site.Meter2Label,
+			KeyClockTolerance:   strconv.Itoa(cfg.Site.ClockTolerance()),
 		},
 		src: map[string]Source{},
 		ui:  map[string]string{},
@@ -398,7 +406,8 @@ func (s *Settings) recomputeLocked() {
 		SocWindow:            time.Duration(num(get(KeySocWindow)) * float64(time.Minute)),
 		UpdateInterval:       time.Duration(num(get(KeyUpdateInterval)) * float64(time.Hour)),
 		UpdatePrerelease:     upre, UpdateAutoApply: uauto,
-		Quirks: map[string]bool{},
+		ClockTolerance: time.Duration(num(get(KeyClockTolerance)) * float64(time.Second)),
+		Quirks:         map[string]bool{},
 	}
 	for _, q := range quirks.All() {
 		s.val.Quirks[q.ID], _ = strconv.ParseBool(get(quirks.Key(q.ID)))

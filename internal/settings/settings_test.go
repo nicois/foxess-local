@@ -334,3 +334,31 @@ func TestWriteBudgetSettings(t *testing.T) {
 	assert.Equal(t, 20, s.Get().WriteBurst)
 	assert.Equal(t, 2, s.Get().WriteRechargePerHour)
 }
+
+// TestClockTolerance (owner, 2026-12-04): how far the inverter's clock
+// may be off before foxess-local sets it — 5 s by default, 2–60 s, an
+// installer setting; from the config file ([site] clock_tolerance_s) or
+// the UI.
+func TestClockTolerance(t *testing.T) {
+	st, cfg := setup(t, "")
+	s, err := New(st, cfg, clock)
+	require.NoError(t, err)
+	assert.Equal(t, 5*time.Second, s.Get().ClockTolerance)
+	assert.Equal(t, SourceDefault, s.Sources()[KeyClockTolerance])
+	assert.False(t, Expert(KeyClockTolerance), "an installer setting")
+	require.NoError(t, s.Set(KeyClockTolerance, "10", "installer"))
+	assert.Equal(t, 10*time.Second, s.Get().ClockTolerance)
+	for _, bad := range []string{"1", "61", "2.5", "x"} {
+		require.Error(t, s.Set(KeyClockTolerance, bad, "installer"), "%q", bad)
+	}
+
+	st2, cfg2 := setup(t, "[site]\nclock_tolerance_s = 30\n")
+	s2, err := New(st2, cfg2, clock)
+	require.NoError(t, err)
+	assert.Equal(t, 30*time.Second, s2.Get().ClockTolerance)
+	assert.Equal(t, SourceFile, s2.Sources()[KeyClockTolerance])
+
+	_, bad := setup(t, "[site]\nclock_tolerance_s = 0\n")
+	_, err = New(st2, bad, clock)
+	require.Error(t, err, "the file's value is range-checked too")
+}

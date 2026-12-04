@@ -159,6 +159,16 @@
 # repo: the release repository (default: the one this build came from).
 # repo = "owner/foxess-local"
 
+# [site]
+# The site's settings; all are also settable in the web UI (System →
+# Site, installer); a value set there wins.
+# time_zone: the inverter's IANA zone; unset until chosen.
+# time_zone = "Australia/Melbourne"
+# clock_tolerance_s: how far, in seconds, the inverter's clock may be off
+# before foxess-local sets it to the site's time (2–60; at most one write
+# an hour, only from an NTP-synchronised host).
+# clock_tolerance_s = 5
+
 # Per-path overrides of the state_dir layout (rarely needed):
 # [store]
 # path = "/var/lib/foxess-local/foxess.db"

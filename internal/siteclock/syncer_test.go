@@ -91,7 +91,7 @@ func TestSyncerHolds(t *testing.T) {
 		"stale reading": func(f *fakeSite) { f.readAt = now.Add(-Fresh - time.Minute) },
 		"host unsynced": func(f *fakeSite) { f.synced = false },
 		"no session":    func(f *fakeSite) { f.online = false },
-		"in step":       func(f *fakeSite) { f.show(now, 10*time.Second) },
+		"in step":       func(f *fakeSite) { f.show(now, 3*time.Second) }, // under DefaultTolerance
 		"11 h ahead":    func(f *fakeSite) { f.show(now, 11*time.Hour) },
 	} {
 		f := &fakeSite{zone: mel, synced: true, online: true}
@@ -128,4 +128,45 @@ func TestSyncerRun(t *testing.T) {
 		cancel()
 		<-done
 	})
+}
+
+// TestSyncerTolerance (owner, 2026-12-04): the cloud set the clock to
+// the second every few hours; away from it, a difference from the
+// tolerance up (default 5 s, the installer's site.clock_tolerance_s) is
+// corrected as drift — not only from a minute up. A smaller one is left
+// alone.
+func TestSyncerTolerance(t *testing.T) {
+	now := time.Date(2026, 12, 4, 1, 54, 45, 0, time.UTC)
+	f := &fakeSite{synced: true, online: true}
+	f.zone, _ = Zone("Australia/Melbourne")
+	s := f.syncer(func() time.Time { return now })
+
+	f.show(now, 4*time.Second) // under the default 5 s
+	s.Tick(context.Background())
+	if len(f.writes) != 0 {
+		t.Fatalf("4 s: writes %v", f.writes)
+	}
+	now = now.Add(time.Minute)
+	f.show(now, 52*time.Second) // what the inverter showed on 2026-12-04
+	s.Tick(context.Background())
+	if len(f.writes) != 1 || len(f.audits) != 1 || !strings.Contains(f.audits[0], "52 s ahead") {
+		t.Fatalf("52 s: writes %v audits %v", f.writes, f.audits)
+	}
+
+	g := &fakeSite{synced: true, online: true, zone: f.zone}
+	tol := 10 * time.Second
+	sg := g.syncer(func() time.Time { return now })
+	sg.Tolerance = func() time.Duration { return tol }
+	g.show(now, -8*time.Second)
+	sg.Tick(context.Background())
+	if len(g.writes) != 0 {
+		t.Fatalf("8 s behind, tolerance 10 s: writes %v", g.writes)
+	}
+	tol = 5 * time.Second // a changed setting applies at the next tick
+	now = now.Add(time.Minute)
+	g.show(now, -8*time.Second)
+	sg.Tick(context.Background())
+	if len(g.writes) != 1 {
+		t.Fatalf("8 s behind, tolerance 5 s: writes %v", g.writes)
+	}
 }
