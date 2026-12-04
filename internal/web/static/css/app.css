@@ -1142,6 +1142,20 @@ dl.kv {
   align-items: start;
 }
 
+/* pages of panels of uneven height (Site, About this inverter, FoxESS
+   cloud, Help; owner, 2026-12-04): they flow down
+   up to two columns (each at least 340px) instead of sitting in grid
+   rows, where a short panel left a gap below it */
+.stack-flow {
+  display: block;
+  columns: 2 340px;
+  column-gap: 1rem;
+  > * {
+    break-inside: avoid;
+    margin: 0 0 1rem;
+  }
+}
+
 .panel h3 { font-size: 1.02rem; margin: 0 0 0.6rem; }
 .panel > :last-child { margin-bottom: 0; }
 

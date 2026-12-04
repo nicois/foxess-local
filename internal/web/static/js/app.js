@@ -3125,7 +3125,7 @@ async function renderDevice() {
   }).join("");
   return `
   ${pageHead(tr("About this inverter"))}
-  <section class="stack">
+  <section class="stack-flow">
     <article class="panel">
       <h3>${esc(tr("Inverter"))}</h3>
       <dl class="kv">
@@ -3217,7 +3217,7 @@ async function renderCloud() {
   const [caps, fws] = await Promise.all([fetchCaptures(), fetchFirmware()]);
   return `
   ${pageHead(tr("FoxESS cloud"), esc(tr("How much of the FoxESS cloud this inverter may talk to.")))}
-  <section class="stack">
+  <section class="stack-flow">
     ${forwardPanel()}
     <article class="panel">
       <div class="card-head"><h3>${esc(tr("Maintenance window"))}</h3><span class="chip ${m.active ? "warn" : "muted"}">${esc(m.active ? tr("open") : tr("closed"))}</span></div>
@@ -3471,7 +3471,7 @@ async function renderSite() {
   const [cfg, ctx] = await Promise.all([loadCfg(), loadSiteCtx()]);
   return `
   ${pageHead(tr("Site"))}
-  <section class="stack">
+  <section class="stack-flow">
     ${zonePanel(ctx, cfg)}
     ${clockTolerancePanel(ctx)}
     ${capacityPanel(ctx)}
@@ -3920,7 +3920,7 @@ async function renderReport() {
   const id = S.state.identity ?? {};
   return `
   ${pageHead(tr("Help"))}
-  <section class="stack">
+  <section class="stack-flow">
   <article class="panel report">
     <h3>${esc(tr("Report a problem"))}</h3>
     <p class="small">${esc(tr("Builds one file with your description and what this app knows about the problem, for the developers."))}</p>

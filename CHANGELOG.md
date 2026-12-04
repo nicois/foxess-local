@@ -56,6 +56,10 @@ version; anything else bumps the patch version.
 
 ### Changed
 
+- Site, About this inverter, FoxESS cloud and Help lay their panels in
+  up to two columns that each run top to bottom, so a short panel no
+  longer leaves a gap beside a tall one. On a phone they are one
+  column, as before.
 - Activity describes each cloud message in plain words: what it tried
   to do ("Set the inverter's clock to 2026-12-02 06:42:34", "Read the
   mode schedule", "Reply to the inverter's connection handshake") and
