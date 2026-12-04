@@ -237,6 +237,23 @@ func TestPutScheduleOverlap(t *testing.T) {
 	}
 }
 
+// TestPutScheduleSharedEndMinute: a group runs through its end minute,
+// so a window ending 12:30 and one starting 12:30 share that minute and
+// cross → 400 schedule_overlap; 12:29 then 12:30 is fine.
+func TestPutScheduleSharedEndMinute(t *testing.T) {
+	h := newHarness(t)
+	g1 := scheduleGroup{Index: 1, Enabled: true, Start: "12:00", End: "12:30", WorkMode: workModeForceCharge, MaxSocPct: 100, MinSocOnGridPct: 10, FdSocPct: 80, FdPwrW: 10500}
+	g2 := scheduleGroup{Index: 2, Enabled: true, Start: "12:30", End: "13:29", WorkMode: workModeForceCharge, MaxSocPct: 100, MinSocOnGridPct: 10, FdSocPct: 70, FdPwrW: 10500}
+	checkProblem(t, h.do(t, httpPut, "/api/v1/schedule", RoleStandard, scheduleWith(g1, g2)), http.StatusBadRequest, "schedule_overlap")
+	if n := len(h.inv.injected()); n != 0 {
+		t.Fatalf("overlapping schedule injected %d frames, want 0", n)
+	}
+	g1.End = "12:29"
+	if rr := h.do(t, httpPut, "/api/v1/schedule", RoleStandard, scheduleWith(g1, g2)); rr.Code == http.StatusBadRequest {
+		t.Fatalf("adjacent windows refused: %s", rr.Body.String())
+	}
+}
+
 // TestPutScheduleBadWindow: end <= start on an enabled group → 400
 // invalid_value.
 func TestPutScheduleBadWindow(t *testing.T) {

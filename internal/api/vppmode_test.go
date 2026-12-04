@@ -59,8 +59,8 @@ func TestForceDischargeAtModeNine(t *testing.T) {
 		{Index: 1, Enabled: true, Start: "15:05", End: "15:35", WorkMode: workModeVPPDischarge, FdSocPct: 10},
 	}}
 	left, cut, ok := forceDischargeAt(sched, time.Date(2026, 11, 29, 15, 10, 0, 0, time.UTC))
-	if !ok || left != 25*time.Minute || cut != 10 {
-		t.Fatalf("15:10: left %v cut-off %d ok %v, want 25m 10 true", left, cut, ok)
+	if !ok || left != 26*time.Minute || cut != 10 { // through 15:35
+		t.Fatalf("15:10: left %v cut-off %d ok %v, want 26m 10 true", left, cut, ok)
 	}
 }
 

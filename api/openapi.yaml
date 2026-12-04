@@ -2307,8 +2307,9 @@ components:
           required: [mode, source]
           description: >-
             What runs now. With the scheduler on, the first enabled group (by
-            index) whose window holds the time (end exclusive); otherwise the
-            base work_mode. Precedence and end handling are inferred from the
+            index) whose window holds the time (a group runs through its end
+            minute: 12:00–12:29 covers 12:29); otherwise the base work_mode.
+            Precedence and end handling are inferred from the
             inverter's behaviour, not documented. The time is the inverter's
             own wall clock (a reading under 15 min old), else the site zone's;
             null while neither is known.
@@ -2866,7 +2867,7 @@ components:
           description: The window's start, HH:MM inverter time.
         end:
           type: string
-          description: The window's end, HH:MM inverter time (exclusive).
+          description: The window's last minute, HH:MM inverter time (`until` is the minute after it).
         until:
           type: string
           format: date-time
@@ -2918,7 +2919,10 @@ components:
         end:
           type: string
           pattern: '^([01]\d|2[0-3]):[0-5]\d$'
-          description: Window end, HH:MM. Must be after start.
+          description: >-
+            Window end, HH:MM: the window's last minute (12:00–12:29 runs
+            through 12:29; 00:00–23:59 is all day). Must be after start.
+            Two enabled windows may nest but not share a minute.
         work_mode:
           $ref: '#/components/schemas/ScheduleWorkMode'
         max_soc_pct:

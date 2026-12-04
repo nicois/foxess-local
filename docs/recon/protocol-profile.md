@@ -363,6 +363,7 @@ Seven app operations (12:21–12:26 local, session `1793840764468-1`) each produ
 | 48010 r11 / r12 | time2 (force-discharge) start / end, packed HHMM | 13:29:24 r11 0x1200→0x1132 (18:00→17:50, op change force discharge start time); r12 0x1400 (20:00) stable; = JSON time2 17:50–20:00 ForceDischarge |
 | 48010 r15 / r16 | time2 fd_soc / fd_pwr | 50 / 10500 stable; = JSON time2 fd_soc 50, fd_pwr 10500 |
 | 48010 r21 / r22 | time3 (default-window) start / end, packed HHMM | 00:00 / 23:59 (0x0000/0x173B) stable; = JSON time3 00:00–23:59 SelfUse |
+| 48010 +1 / +2 | **window bounds: the end minute is the window's last** (start ≤ t < end + 1 min) | 2026-12-04, 1-min history: force charges 11:02–11:59 and 12:00–12:29 drew ~10.3 kW from the grid through 11:59 and 12:29 (inverter time) with no self-use minute between them; the default group's 00:00–23:59 covers the whole day. Inferred from behaviour (no spec text). |
 | 48010 r23 | default work mode: 1 SelfUse, 2 FeedInPriority | 14:22 1→2 (switch default to feed-in), 14:24 2→1 (revert) |
 | 48010 r4/r14/r24 | **packed U8 MaxSoC : U8 MinSoCOnGrid** | high byte = max_soc, low byte = min_soc_on_grid: 0x640A = 100:10 (time1/time2), 0x640B = 100:11 (SelfUse), 0x6411 = 100:17 (FeedIn) — both bytes = JSON max_soc/min_soc_on_grid in all three slots; r24 tracks r23 both ways. (The earlier "sentinel 0x6400" was a misread: 0x64 = max_soc 100.) |
 | 41000 (0xA028) | work mode: 0 self-use, 1 feed-in priority | fn06 12:23:44 = 0 / 12:24:28 = 1 + readback |

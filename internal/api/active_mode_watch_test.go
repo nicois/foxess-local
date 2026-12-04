@@ -67,20 +67,20 @@ func TestRunActiveModeWindowEnd(t *testing.T) {
 		h.srv.clock = time.Now
 		h.st.RecordRegisters(start, 48000, []uint16{1, 0, 0, 0, 0, 0, 0, 0, 0, 0})
 		h.st.RecordRegisters(start, 48010, ownerTable())
-		// inverter wall time 19:59:20, inside group 4's force discharge
-		// (17:50–20:00); it ends at 20:00
-		h.st.RecordRegisters(start, 40000, []uint16{2026, 11, 8, 19, 59, 20})
+		// inverter wall time 20:00:20, inside group 4's force discharge
+		// (17:50–20:00: the end minute is its last); it ends at 20:01
+		h.st.RecordRegisters(start, 40000, []uint16{2026, 11, 8, 20, 0, 20})
 		sub := h.bus.Subscribe()
 		defer sub.Close()
 		ctx, cancel := context.WithCancel(context.Background())
 		go h.srv.RunActiveMode(ctx)
 
-		time.Sleep(30 * time.Second) // 19:59:50, still inside the window
+		time.Sleep(30 * time.Second) // 20:00:50, still inside the window
 		synctest.Wait()
 		if n := len(sub.Events()); n != 0 {
 			t.Fatalf("%d events before the window ends", n)
 		}
-		time.Sleep(15 * time.Second) // 20:00:05, past the 20:00:01 tick
+		time.Sleep(15 * time.Second) // 20:01:05, past the 20:01:01 tick
 		synctest.Wait()
 		select {
 		case ev := <-sub.Events():

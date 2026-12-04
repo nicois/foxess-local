@@ -76,7 +76,7 @@ func TestPlanOverride(t *testing.T) {
 		{"inside the default", ownerSchedule(), tm1500, tm1530, 0, 1, tm1530, 6, ""},
 		{"cut where a window begins", ownerSchedule(), "17:40", "18:10", 0, 1, tm1750, 6, ""},
 		{"inside a force window", ownerSchedule(), tm1200, tm1230, 0, 1, tm1230, 2, ""},
-		{"cut where the window around it ends", ownerSchedule(), "13:50", "14:20", 0, 1, tm1358, 2, ""},
+		{"cut where the window around it ends", ownerSchedule(), "13:50", "14:20", 0, 1, "13:59", 2, ""}, // 13:58 is its last minute
 		{"no free group before the window around it", busy1, tm1200, tm1230, 0, 0, "", 0, "override_no_group"},
 		{"a renewal keeps its group", renewing, tm1500, "16:00", 1, 1, "16:00", 6, ""},
 		{"below the default when group 1 is taken", busy1, tm1500, tm1530, 0, 3, tm1530, 6, ""},
@@ -151,7 +151,7 @@ func TestScheduleOverrideStart(t *testing.T) {
 	}
 	var got ScheduleOverride
 	decodeJSON(t, rr, &got)
-	if !got.Active || got.Group != 1 || got.Start != tm1500 || got.End != tm1530 || got.Holder != tokStd ||
+	if !got.Active || got.Group != 1 || got.Start != tm1500 || got.End != "15:29" || got.Holder != tokStd ||
 		got.Until == nil || !got.Until.Equal(testBase.Add(30*time.Minute)) {
 		t.Fatalf("override %+v", got)
 	}
@@ -159,7 +159,8 @@ func TestScheduleOverrideStart(t *testing.T) {
 	if !ok {
 		t.Fatal("no table written")
 	}
-	if g := slotRegs(mb, 1); g != [7]int{1, 15 << 8, 15<<8 | 30, 7, 100<<8 | 11, 30, 5000} {
+	// the end minute is the window's last: until 15:30 is 15:00–15:29
+	if g := slotRegs(mb, 1); g != [7]int{1, 15 << 8, 15<<8 | 29, 7, 100<<8 | 11, 30, 5000} {
 		t.Fatalf("group 1: %v", g)
 	}
 	if g := slotRegs(mb, 4); g != [7]int{1, 0x1132, 0x1400, 7, 0x640A, 50, 10076} {
@@ -181,7 +182,7 @@ func checkOverrideShown(t *testing.T, h *harness) {
 		Override *ScheduleOverride `json:"schedule_override"`
 	}
 	decodeJSON(t, h.do(t, httpGet, "/api/v1/state", RoleReadOnly, nil), &st)
-	if st.Override == nil || st.Override.End != tm1530 {
+	if st.Override == nil || st.Override.End != "15:29" {
 		t.Fatalf("/state: %+v", st.Override)
 	}
 }
@@ -200,11 +201,11 @@ func TestScheduleOverrideRenew(t *testing.T) {
 		t.Fatalf("renew: %d %s", rr.Code, rr.Body.String())
 	}
 	decodeJSON(t, rr, &second)
-	if second.Group != 1 || second.Start != tm1500 || second.End != "15:50" || !second.Since.Equal(*first.Since) {
+	if second.Group != 1 || second.Start != tm1500 || second.End != "15:49" || !second.Since.Equal(*first.Since) {
 		t.Fatalf("renewed %+v (first %+v)", second, first)
 	}
 	mb, _ := lastTable(t, h)
-	if g := slotRegs(mb, 1); g[1] != 15<<8 || g[2] != 15<<8|50 {
+	if g := slotRegs(mb, 1); g[1] != 15<<8 || g[2] != 15<<8|49 {
 		t.Fatalf("group 1 window: %v", g)
 	}
 	rr = h.do(t, httpPut, pathOverride, RoleExpert, overrideBody(h.clk.now.Add(20*time.Minute), 30))
@@ -339,4 +340,26 @@ func TestRunOverridesExpiry(t *testing.T) {
 		cancel()
 		synctest.Wait()
 	})
+}
+
+// TestOverrideWindowEdges: an override's group runs through its end
+// minute, so a window shorter than two minutes cannot be written (start
+// and end would be the same minute), and one reaching midnight ends at
+// 23:59 (its last minute) rather than a minute early.
+func TestOverrideWindowEdges(t *testing.T) {
+	h := newHarness(t)
+	seedOwner(h, testBase) // the inverter's clock reads 15:00:00
+	checkProblem(t, h.do(t, httpPut, pathOverride, RoleStandard, overrideBody(testBase.Add(time.Minute), 30)),
+		http.StatusConflict, "override_unavailable")
+	if n := len(h.inv.injected()); n != 0 {
+		t.Fatalf("injected %d frames", n)
+	}
+	wall := time.Date(2026, 11, 8, 23, 40, 0, 0, time.UTC)
+	if hi := askedEnd(wall, time.Hour); hi != 24*60 {
+		t.Fatalf("across midnight: end %d, want %d (23:59 is the last minute)", hi, 24*60)
+	}
+	g := overrideGroup(overridePlan{group: 1, end: 24 * 60}, overrideRequest{Mode: workModeSelfUse}, 23*60+40)
+	if g.Start != "23:40" || g.End != hhmmDayEnd {
+		t.Fatalf("group %s–%s, want 23:40–%s", g.Start, g.End, hhmmDayEnd)
+	}
 }

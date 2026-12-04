@@ -47,8 +47,11 @@ power. foxess-local places and clears the window:
 - **A lease.** One override at a time, held by the token that started it
   (another token: `409 override_held`). The holder renews by sending the
   same request with a later `until`: the group and start stay, the end
-  moves. A holder that stops lets it lapse at `until`. The window ends at
-  the inverter's 23:59 at the latest; the holder renews after midnight.
+  moves. A holder that stops lets it lapse at `until`. The group runs
+  through its end minute, so it is written ending the minute before
+  `until` (until 15:30 → 15:00–15:29), and a window under two minutes is
+  refused (end must be after start). The window ends at the inverter's
+  23:59 at the latest; the holder renews after midnight.
 - **Clearing.** At the window's end (plus 5 s), on `DELETE` (the holder,
   an expert or an installer), and after a restart, foxess-local clears
   the group: one schedule write, the rest of the table as stored. The

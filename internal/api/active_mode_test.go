@@ -10,7 +10,10 @@ import (
 // "default work mode" is itself an all-day group (profile §5), and the
 // 2026-11-17 force charge (group 1) ran inside the all-day group 3; with
 // the scheduler off, or no group covering the time, the base work mode
-// (41000) applies.
+// (41000) applies. A group's end minute is its last: on 2026-12-04 the
+// force charges 11:02–11:59 and 12:00–12:29 ran through 11:59 and 12:29
+// with no self-use minute between them, and the all-day group is
+// 00:00–23:59.
 func TestActiveMode(t *testing.T) {
 	groups := []ScheduleGroup{
 		{Index: 1, Enabled: true, Start: "11:02", End: "13:58", WorkMode: workModeForceCharge},
@@ -32,8 +35,9 @@ func TestActiveMode(t *testing.T) {
 	}{
 		{"all-day group", Schedule{Enabled: true, Groups: groups}, at("09:00"), workModeSelfUse, activeFromSchedule, 3},
 		{"force charge wins", Schedule{Enabled: true, Groups: groups}, at("12:00"), workModeForceCharge, activeFromSchedule, 1},
-		{"end is exclusive", Schedule{Enabled: true, Groups: groups}, at("13:58"), workModeSelfUse, activeFromSchedule, 3},
-		{"the last minute", Schedule{Enabled: true, Groups: groups}, at("23:59"), workModeFeedIn, activeFromBase, 0},
+		{"the end minute runs", Schedule{Enabled: true, Groups: groups}, at("13:58"), workModeForceCharge, activeFromSchedule, 1},
+		{"after the end", Schedule{Enabled: true, Groups: groups}, at("13:59"), workModeSelfUse, activeFromSchedule, 3},
+		{"the last minute", Schedule{Enabled: true, Groups: groups}, at("23:59"), workModeSelfUse, activeFromSchedule, 3},
 		{"scheduler off", Schedule{Enabled: false, Groups: groups}, at("12:00"), workModeFeedIn, activeFromBase, 0},
 	}
 	for _, c := range cases {
@@ -94,10 +98,14 @@ func TestForceDischargeAt(t *testing.T) {
 	}}
 	at := func(h, m, s int) time.Time { return time.Date(2026, 11, 20, h, m, s, 0, time.UTC) }
 	left, cut, ok := forceDischargeAt(sched, at(18, 30, 30))
-	if !ok || left != time.Hour+14*time.Minute+30*time.Second || cut != 50 {
-		t.Fatalf("18:30:30: left %v cut-off %d ok %v, want 1h14m30s 50 true", left, cut, ok)
+	if !ok || left != time.Hour+15*time.Minute+30*time.Second || cut != 50 {
+		t.Fatalf("18:30:30: left %v cut-off %d ok %v, want 1h15m30s 50 true", left, cut, ok)
 	}
-	for _, tm := range []time.Time{at(19, 45, 0), at(12, 0, 0), at(9, 0, 0)} {
+	// the end minute is the window's last: it ends at 19:46:00
+	if left, _, ok := forceDischargeAt(sched, at(19, 45, 20)); !ok || left != 40*time.Second {
+		t.Fatalf("19:45:20: left %v ok %v, want 40s true", left, ok)
+	}
+	for _, tm := range []time.Time{at(19, 46, 0), at(12, 0, 0), at(9, 0, 0)} {
 		if _, _, ok := forceDischargeAt(sched, tm); ok {
 			t.Errorf("%s: a force discharge reported", tm.Format("15:04"))
 		}
@@ -130,7 +138,8 @@ func TestForceChargeWithin(t *testing.T) {
 		{"reaches the start", at(9, 0), 2*time.Hour + 2*time.Minute, true},
 		{"ends before it", at(9, 0), 2 * time.Hour, false},
 		{"inside one", at(12, 0), 0, true},
-		{"after its end", at(13, 58), 3 * time.Hour, false},
+		{"its end minute", at(13, 58), 0, true},
+		{"after its end", at(13, 59), 3 * time.Hour, false},
 		{"disabled group", at(16, 0), 3 * time.Hour, false},
 		{"across midnight", at(23, 0), 2 * time.Hour, true},
 	}

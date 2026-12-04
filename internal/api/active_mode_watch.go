@@ -7,7 +7,7 @@ import (
 )
 
 // activeModeMargin is how long after the inverter's minute turns the
-// loop looks (a window starts on the minute; its end is exclusive).
+// loop looks (a window starts on the minute and ends after its end minute).
 const activeModeMargin = time.Second
 
 // RunActiveMode publishes a config event (section active-mode, the full

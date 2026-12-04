@@ -49,6 +49,15 @@ version; anything else bumps the patch version.
 
 ### Fixed
 
+- A schedule window runs through its end minute, as the inverter does:
+  12:00–12:29 covers 12:29, and 00:00–23:59 is all day. Before, "Running
+  now" (`active_mode`) showed the default mode during each window's last
+  minute while the inverter was still force charging, and the battery
+  forecast ended a force discharge a minute early. A schedule override
+  now ends on time (until 15:30 writes 15:00–15:29, not 15:00–15:30,
+  which ran a minute longer) and needs a window of two minutes or more.
+  Two windows that share a minute (12:00–12:30 and 12:30–13:00) are
+  refused as overlapping; the inverter would run both at 12:30.
 - A cloud read of input registers (fn04, e.g. 10110 ×28) shows in
   Activity as "read (addr=10110 x28)", not "mbread".
 

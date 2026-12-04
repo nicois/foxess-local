@@ -520,7 +520,8 @@ func validateSchedule(req scheduleRequest) (map[gateway.Param]int, Schedule, *pr
 		}
 		maps.Copy(params, gp)
 		if out.Enabled {
-			wins = append(wins, scheduleWindow{lo: start, hi: end, idx: i})
+			// half-open: a group runs through its end minute
+			wins = append(wins, scheduleWindow{lo: start, hi: end + 1, idx: i})
 		}
 		resp.Groups[i] = out
 	}

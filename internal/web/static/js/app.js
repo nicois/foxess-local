@@ -2381,7 +2381,8 @@ function hhmmMin(s) {
 // number and mode word in the list below, never color alone)
 function schedTimeline(groups, master) {
   const blocks = groups.filter((g) => g.enabled && !g.default).map((g) => {
-    const a = hhmmMin(g.start), b = Math.max(hhmmMin(g.end), a + 1);
+    // a group runs through its end minute
+    const a = hhmmMin(g.start), b = Math.max(hhmmMin(g.end) + 1, a + 1);
     // the position rides in data-*: the CSP forbids inline style attributes
     return `<div class="tl-block k-${schedKind(g.work_mode)}" data-a="${a}" data-b="${b}" title="${esc(tr("Group {n}", { n: g.index }))}: ${esc(SCHED_TEXT[g.work_mode] ?? g.work_mode)} ${esc(g.start)}–${esc(g.end)}"><span>${g.index}</span></div>`;
   }).join("");

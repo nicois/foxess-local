@@ -7,8 +7,11 @@ import "time"
 // scheduler is on — the KH's "default work mode" is itself an all-day
 // group (profile §5), and a narrower group inside it (the 2026-11-17
 // force charge, group 1 inside group 3) wins — else the base work mode
-// (41000). The precedence and the exclusive end minute are inferred from
-// the inverter's behaviour, not documented.
+// (41000). A group's end minute is its last: the window is
+// [start, end + 1 min) (2026-12-04: the force charges 11:02–11:59 and
+// 12:00–12:29 ran through 11:59 and 12:29; the all-day group is
+// 00:00–23:59). The precedence and the end minute are inferred from the
+// inverter's behaviour, not documented.
 type ActiveMode struct {
 	Mode   string `json:"mode"`
 	Source string `json:"source"`          // "schedule" | "base"
@@ -39,7 +42,7 @@ func activeMode(s Schedule, base string, now time.Time) ActiveMode {
 	if s.Enabled {
 		m := now.Hour()*60 + now.Minute()
 		for _, g := range s.Groups {
-			if g.Enabled && minuteOf(g.Start) <= m && m < minuteOf(g.End) {
+			if g.Enabled && minuteOf(g.Start) <= m && m < endMinuteOf(g.End) {
 				return ActiveMode{Mode: g.WorkMode, Source: activeFromSchedule, Group: g.Index, Start: g.Start, End: g.End}
 			}
 		}
@@ -55,6 +58,17 @@ func minuteOf(s string) int {
 		return -1
 	}
 	return t.Hour()*60 + t.Minute()
+}
+
+// endMinuteOf is the first minute after a group's window ending at the
+// "HH:MM" end (its end minute is its last; malformed = -1: never
+// matches). Windows are compared half-open in these minutes.
+func endMinuteOf(s string) int {
+	m := minuteOf(s)
+	if m < 0 {
+		return m
+	}
+	return m + 1
 }
 
 // ForceDischargeNow reports the force discharge the inverter is running
@@ -75,8 +89,8 @@ func (s *Server) ForceDischargeNow() (left time.Duration, cutoffPct int, ok bool
 }
 
 // forceDischargeAt is ForceDischargeNow at now (inverter-local time):
-// the running group must be a force discharge; its end minute is
-// exclusive.
+// the running group must be a force discharge; it runs through its end
+// minute.
 func forceDischargeAt(sched Schedule, now time.Time) (time.Duration, int, bool) {
 	am := activeMode(sched, "", now)
 	if !dischargeMode(am.Mode) || am.Group < 1 || am.Group > len(sched.Groups) {
@@ -84,7 +98,7 @@ func forceDischargeAt(sched Schedule, now time.Time) (time.Duration, int, bool) 
 	}
 	g := sched.Groups[am.Group-1]
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	end := day.Add(time.Duration(minuteOf(g.End)) * time.Minute)
+	end := day.Add(time.Duration(endMinuteOf(g.End)) * time.Minute)
 	return end.Sub(now), g.FdSocPct, true
 }
 
