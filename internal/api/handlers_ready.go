@@ -87,7 +87,8 @@ func (s *Server) readiness() ([]Check, error) {
 	case clock.Status == checkFail:
 		clock.Status = checkWarn // the inverter's clock never makes this service "not ready"
 	}
-	return append(out, s.checkConnected(st), s.checkStore(), clock), nil
+	out = append(out, s.checkConnected(st), s.checkStore(), clock)
+	return append(out, s.checkClockKeepingList()...), nil
 }
 
 // checkStore: every batch write has landed (the first failure sticks:

@@ -2620,7 +2620,7 @@ async function renderAudit() {
         <div class="item-title">${esc(said ?? a.summary)}</div>
         ${why ? `<div class="item-why small">${esc(why)}</div>` : ""}
         ${said ? `<div class="item-tech mono muted small">${esc(a.summary)}</div>` : ""}
-        <div class="item-meta muted small"><time datetime="${esc(a.ts)}" title="${esc(fmtTime(a.ts))}">${fmtAgo(a.ts)}</time> · ${esc(a.source)}${a.source_role ? " (" + esc(fmtRole(a.source_role)) + ")" : ""} · <span class="chip ${actionKind(a.action)}">${esc(ACTION_NAME[a.action] ?? a.action)}</span> ${conf}</div>
+        <div class="item-meta muted small"><time datetime="${esc(a.ts)}" title="${esc(fmtTime(a.ts))}">${fmtAgo(a.ts)}</time> · ${esc(a.source === "clock-sync" ? tr("Clock keeping") : a.source)}${a.source_role ? " (" + esc(fmtRole(a.source_role)) + ")" : ""} · <span class="chip ${actionKind(a.action)}">${esc(ACTION_NAME[a.action] ?? a.action)}</span> ${conf}</div>
       </div>
     </li>`;
   }).join("");
@@ -2839,7 +2839,7 @@ const CHECK_CHIP = { ok: [tr("ok"), "ok"], warn: [tr("check"), "warn"], fail: [t
 // the server, in English)
 const CHECK_TITLE = {
   inverter_connected: tr("Inverter connected"), identified: tr("Inverter identified"),
-  verified: tr("Settings support"), clock: tr("Clocks agree"), battery_capacity: tr("Battery capacity"),
+  verified: tr("Settings support"), clock: tr("Clocks agree"), clock_keeping: tr("Clock keeping"), battery_capacity: tr("Battery capacity"),
 };
 
 // ---------- settings shared by Setup and their own pages ----------

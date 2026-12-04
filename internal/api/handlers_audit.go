@@ -99,8 +99,9 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request, tk Token) {
 }
 
 // auditEntries is one page of each source, before the merge: the policy
-// decisions (the s2c frame verdicts, source cloud) and the
-// operator-command rows (source = the token name). Each part is at most
+// decisions (the s2c frame verdicts, source cloud), the
+// operator-command rows (source = the token name) and the clock
+// keeping's (source clock-sync). Each part is at most
 // one page from the newest end, so the merged page is exact and the cost
 // follows the page size, not the log.
 func (s *Server) auditEntries(page pageParams, source, action string, hideCloud bool) ([]auditEntry, error) {
@@ -157,14 +158,14 @@ func (s *Server) commandEntries(page pageParams, keep func(auditEntry) bool) ([]
 	before := page.before
 	for len(out) < page.limit {
 		evts, err := s.st.AuditPage(store.AuditQuery{
-			Kinds: []string{auditKindCommand}, Since: page.since, Until: page.until,
+			Kinds: []string{auditKindCommand, AuditKindClock}, Since: page.since, Until: page.until,
 			Before: before, Limit: page.limit,
 		})
 		if err != nil {
 			return nil, err
 		}
 		for i := range evts {
-			if e, ok := parseCommandAudit(evts[i]); ok && keep(e) {
+			if e, ok := parseLocalAudit(evts[i]); ok && keep(e) {
 				out = append(out, e)
 			}
 		}
@@ -174,6 +175,14 @@ func (s *Server) commandEntries(page pageParams, keep func(auditEntry) bool) ([]
 		before = evts[len(evts)-1].TS
 	}
 	return out, nil
+}
+
+// parseLocalAudit maps an operator-command or clock-keeping row.
+func parseLocalAudit(ev store.AuditEvent) (auditEntry, bool) {
+	if ev.Kind == AuditKindClock {
+		return parseClockAudit(ev), true
+	}
+	return parseCommandAudit(ev)
 }
 
 // policyEntry maps one policy-decision frame to the spec's AuditEntry

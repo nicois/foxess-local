@@ -124,6 +124,8 @@ type Server struct {
 	// noInverter reports an install without an inverter address
 	// (WithNoInverter).
 	noInverter func() bool
+	// clockKeeping is the clock syncer's state (WithClockKeeping).
+	clockKeeping func() siteclock.Status
 	// routes are the registered patterns ("METHOD /path"), in order: the
 	// spec parity test checks api/openapi.yaml against them.
 	routes []string

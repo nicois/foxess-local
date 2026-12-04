@@ -2,5 +2,5 @@
 
 package siteclock
 
-// HostSynced is not known off Linux (development builds): true.
-func HostSynced() bool { return true }
+// kernelSynced is not known off Linux (development builds): true.
+func kernelSynced() (bool, error) { return true, nil }

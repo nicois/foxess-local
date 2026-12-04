@@ -1,7 +1,10 @@
 package siteclock
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -18,21 +21,28 @@ type fakeSite struct {
 	online  bool
 	writes  [][6]int
 	audits  []string
+	log     bytes.Buffer
 	failSet error
 }
 
 func (f *fakeSite) syncer(clock func() time.Time) *Syncer {
 	return &Syncer{
-		Zone:       func() *time.Location { return f.zone },
-		Reading:    func() ([6]int, time.Time, bool) { return f.rtc, f.readAt, f.read },
-		HostSynced: func() bool { return f.synced },
-		Online:     func() bool { return f.online },
+		Zone:    func() *time.Location { return f.zone },
+		Reading: func() ([6]int, time.Time, bool) { return f.rtc, f.readAt, f.read },
+		HostSync: func() (bool, string) {
+			if f.synced {
+				return true, ""
+			}
+			return false, "no NTP yet"
+		},
+		Online: func() bool { return f.online },
 		Set: func(_ context.Context, w [6]int) error {
 			f.writes = append(f.writes, w)
 			return f.failSet
 		},
-		Audit: func(d string) { f.audits = append(f.audits, d) },
-		Clock: clock,
+		Audit:  func(e Event) { f.audits = append(f.audits, string(e.Kind)+": "+e.Summary) },
+		Logger: slog.New(slog.NewTextHandler(&f.log, nil)),
+		Clock:  clock,
 	}
 }
 
@@ -168,5 +178,70 @@ func TestSyncerTolerance(t *testing.T) {
 	sg.Tick(context.Background())
 	if len(g.writes) != 1 {
 		t.Fatalf("8 s behind, tolerance 5 s: writes %v", g.writes)
+	}
+}
+
+// TestSyncerSaysWhy (owner, 2026-12-04: "insufficient logging"): a
+// sandbox that hid the host's NTP state held every correction without a
+// word in the journal or Activity. A hold names its reason, is logged
+// and audited once (not again as the offset moves), and shows in Status
+// until it clears; a correction and a failed one are logged and
+// audited, the latest kept in Status.
+func TestSyncerSaysWhy(t *testing.T) {
+	now := time.Date(2026, 12, 4, 2, 44, 48, 0, time.UTC)
+	f := &fakeSite{online: true}
+	f.zone, _ = Zone("Australia/Melbourne")
+	s := f.syncer(func() time.Time { return now })
+	tick := func(step, off time.Duration) Status {
+		now = now.Add(step)
+		f.show(now, off)
+		s.Tick(context.Background())
+		return s.Status()
+	}
+	start := now
+	tick(0, 52*time.Second)
+	sayHeld(t, f, tick(time.Minute, 53*time.Second), start)
+	f.synced = true
+	sayCorrected(t, f, tick(time.Minute, 52*time.Second), now)
+	f.failSet = errors.New("refused: budget")
+	sayFailed(t, f, tick(time.Hour, 9*time.Second))
+}
+
+func sayHeld(t *testing.T, f *fakeSite, st Status, start time.Time) {
+	t.Helper()
+	if !st.HostUnsynced || !strings.Contains(st.Held, "no NTP yet") || st.Last != nil || !st.Since.Equal(start) {
+		t.Fatalf("held: %+v", st)
+	}
+	if !strings.Contains(st.Held, "53 s ahead") {
+		t.Fatalf("held text not current: %q", st.Held)
+	}
+	if len(f.audits) != 1 || !strings.HasPrefix(f.audits[0], "held: ") || !strings.Contains(f.audits[0], "no NTP yet") {
+		t.Fatalf("held audits %v", f.audits)
+	}
+	if n := strings.Count(f.log.String(), "level=WARN"); n != 1 || !strings.Contains(f.log.String(), "no NTP yet") {
+		t.Fatalf("held logged %d times: %s", n, f.log.String())
+	}
+}
+
+func sayCorrected(t *testing.T, f *fakeSite, st Status, now time.Time) {
+	t.Helper()
+	if st.Held != "" || st.HostUnsynced || st.Last == nil || st.Last.Kind != EventCorrected || !st.Last.At.Equal(now) {
+		t.Fatalf("corrected: %+v", st)
+	}
+	if len(f.audits) != 2 || !strings.HasPrefix(f.audits[1], "corrected: ") || !strings.Contains(f.audits[1], "52 s ahead") {
+		t.Fatalf("corrected audits %v", f.audits)
+	}
+	if !strings.Contains(f.log.String(), "corrections resume") || !strings.Contains(f.log.String(), `level=INFO msg="clock: corrected`) {
+		t.Fatalf("corrected not logged: %s", f.log.String())
+	}
+}
+
+func sayFailed(t *testing.T, f *fakeSite, st Status) {
+	t.Helper()
+	if st.Last == nil || st.Last.Kind != EventFailed || !strings.Contains(st.Last.Err, "budget") {
+		t.Fatalf("failed: %+v", st.Last)
+	}
+	if !strings.HasPrefix(f.audits[len(f.audits)-1], "failed: ") || !strings.Contains(f.log.String(), "budget") {
+		t.Fatalf("failure not said: %v %s", f.audits, f.log.String())
 	}
 }

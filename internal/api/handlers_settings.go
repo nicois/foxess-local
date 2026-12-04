@@ -395,13 +395,12 @@ func (s *Server) handleSetup(w http.ResponseWriter, _ *http.Request, tk Token) {
 // setupChecks is the first-run checklist for a state (also in a problem
 // report's facts).
 func (s *Server) setupChecks(st State) []Check {
-	return []Check{
+	return append([]Check{
 		s.checkConnected(st),
 		checkIdentified(st.Identity),
 		checkProfile(st.Identity),
 		s.checkClock(),
-		checkCapacity(s.info.capacityWh()),
-	}
+	}, append(s.checkClockKeepingList(), checkCapacity(s.info.capacityWh()))...)
 }
 
 // handleSetupComplete is POST /setup/complete (installer).

@@ -97,7 +97,7 @@ func main() {
 	}), api.WithNotifier(notifier),
 		api.WithCaptures(wincap.New(filepath.Join(dir, "captures"), 256<<20, time.Now, "devui")),
 		api.WithFirmware(demoFirmware(filepath.Join(dir, "firmware"))),
-		api.WithClockEstimate(demoClock(time.Now())))
+		api.WithClockEstimate(demoClock(time.Now())), api.WithClockKeeping(demoClockKeeping(time.Now())))
 	go apiH.RunOverrides(context.Background())
 	go apiH.RunActiveMode(context.Background())
 	go live(st, bus, &est, func() int { return set.Get().CapacityWh })
@@ -267,6 +267,8 @@ func seedActivity(st *store.Store, seq int, now time.Time) {
 	seedCloudTraffic(st, seq+1, now)
 	st.RecordAudit(now.Add(-40*time.Minute), "forward-mode", "→ off by installer")
 	st.RecordAudit(now.Add(-20*time.Minute), "write-override", "revoked by installer")
+	ck := demoClockKeeping(now)()
+	st.RecordAudit(ck.Last.At, api.AuditKindClock, api.ClockAuditDetail(*ck.Last))
 }
 
 // seedFirmwareTask records a cloud firmware upgrade task, blocked outside
@@ -543,4 +545,16 @@ func demoFirmware(dir string) *fwstore.Store {
 		URL: "https://example.invalid/gone?taskId=2", Size: 1858400, CRC: 30417,
 	})
 	return fs
+}
+
+// demoClockKeeping is a clock syncer that corrected 52 s of drift an
+// hour after starting.
+func demoClockKeeping(now time.Time) func() siteclock.Status {
+	at := now.Add(-25 * time.Minute)
+	return func() siteclock.Status {
+		return siteclock.Status{Since: at.Add(-time.Hour), Last: &siteclock.Event{
+			At: at, Kind: siteclock.EventCorrected,
+			Summary: "the inverter's clock was 52 s ahead of Australia/Melbourne time (drift); set to " + at.In(time.FixedZone("AEDT", 11*3600)).Format("2006-01-02 15:04:05"),
+		}}
+	}
 }

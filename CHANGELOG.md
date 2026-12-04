@@ -22,6 +22,13 @@ version; anything else bumps the patch version.
 
 ### Added
 
+- The automatic clock keeping says what it does. Each correction, a
+  failed one and each hold (with its reason) is in the journal and in
+  Activity (source "Clock keeping", API `clock-sync`; a hold has the
+  action `hold`). A new check, "Clock keeping" (`/readyz`, Setup), warns
+  while corrections are held or the last one failed, and otherwise shows
+  the last correction.
+
 - The inverter's clock is measured to a fraction of a second. Its
   clock shows whole seconds, so each 5-minute read is timed to land
   where the inverter's second is expected to turn over, and its answer
@@ -66,6 +73,12 @@ version; anything else bumps the patch version.
   automatic correction, Setup's "Set the inverter's clock" and `POST
   /api/v1/clock/set`. With the cloud's own clock writes blocked outside
   `full` mode, the clock drifted (52 s fast on one site).
+- The automatic clock correction runs under the service's sandbox. It
+  writes only from a synchronised clock on this machine, and it asked
+  the kernel, which the sandbox (`ProtectClock=yes`) does not allow:
+  every correction was held, with nothing in the journal or Activity to
+  say so. It now reads systemd-timesyncd's mark of a synchronised clock
+  first, and a hold names what it could not read.
 - The inverter's clock is set when it is 5 s or more off (it was 1
   minute), as the FoxESS cloud kept it. An installer can change this
   under System → Site → Clock keeping (2–60 s; setting

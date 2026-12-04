@@ -108,18 +108,19 @@ func withStoreOpen(f func(string, string) (*store.Store, error)) runOption {
 // handle is the built stack (the smoke drives its ladder and REST
 // surface; runCmd serves it for the process lifetime).
 type handle struct {
-	capt     *wincap.Capturer   // maintenance-window captures
-	fw       *fwstore.Store     // the cloud's firmware files, kept (D-035)
-	notifier *notify.Notifier   // outbound notifications (F2)
-	apiSrv   *api.Server        // the API (its schedule-override expiry loop runs in Start)
-	grid     gridWatch          // grid lost / restored, from the inverter state
-	soc      socWatch           // the battery alerts, from the state of charge
-	full     fullChargeWatch    // the battery's full charges, from its snapshots
-	energy   energyWatch        // the lifetime energy counters
-	pprof    *http.Server       // [debug] pprof_listen; nil when off
-	live     *liveness.Tracker  // online = a session up and fresh telemetry
-	tok      *api.TokenStore    // flushed on shutdown (token last_used)
-	set      *settings.Settings // the UI-settable settings over the config (F12)
+	capt      *wincap.Capturer   // maintenance-window captures
+	fw        *fwstore.Store     // the cloud's firmware files, kept (D-035)
+	notifier  *notify.Notifier   // outbound notifications (F2)
+	clockSync *siteclock.Syncer  // keeps the inverter's clock (D-027)
+	apiSrv    *api.Server        // the API (its schedule-override expiry loop runs in Start)
+	grid      gridWatch          // grid lost / restored, from the inverter state
+	soc       socWatch           // the battery alerts, from the state of charge
+	full      fullChargeWatch    // the battery's full charges, from its snapshots
+	energy    energyWatch        // the lifetime energy counters
+	pprof     *http.Server       // [debug] pprof_listen; nil when off
+	live      *liveness.Tracker  // online = a session up and fresh telemetry
+	tok       *api.TokenStore    // flushed on shutdown (token last_used)
+	set       *settings.Settings // the UI-settable settings over the config (F12)
 	// clockTrack keeps the inverter clock's readings for its sub-second
 	// estimate (the poller fills it; a clock write resets it)
 	clockTrack *siteclock.Tracker
@@ -495,12 +496,13 @@ func (h *handle) buildMux(cfg *config.Config, tok *api.TokenStore) http.Handler 
 	if h.set != nil { // never a typed nil in the interface
 		info.Settings = h.set
 	}
+	h.clockSync = h.clockSyncer()
 	// read-only device scans (F8): operator-origin reads through the gateway
 	h.scanner = scan.New(scan.GatewayReader(h.gw, scanOrigin), h.clk)
 	h.notifier = notify.New(h.notifyTargets, h.clk, notify.WithOutbox(storeOutbox{h.st}), notify.WithJournal(api.NoticeJournal(h.st, h.bus)))
 	apiH := api.New(h.st, h.gw, h.maint, tok, h.fwd, h.bus, h.clk, api.WithInfo(info), api.WithUpdate(h.upd), api.WithScanner(h.scanner), api.WithCaptures(h.capt), api.WithFirmware(h.fw),
 		api.WithReadyChecks(h.readyChecks), api.WithNoInverter(func() bool { return noInverter(gateEnvPath) }), api.WithNotifier(h.notifier), api.WithSocEstimate(&h.soc.est),
-		api.WithClockEstimate(h.clockTrack))
+		api.WithClockEstimate(h.clockTrack), api.WithClockKeeping(h.clockSync.Status))
 	h.apiSrv = apiH
 	// the battery forecast follows a force discharge until its expected end
 	fd := apiH.ForceDischargeNow
@@ -730,7 +732,7 @@ func (h *handle) Start(ctx context.Context) {
 	if h.sched != nil {
 		go h.sched.Run(ctx)
 	}
-	go h.clockSyncer().Run(ctx)
+	go h.clockSync.Run(ctx)
 	go h.maint.Run(ctx)
 	go h.live.Run(ctx, livenessTick)
 	go h.diskGuard().Run(ctx)

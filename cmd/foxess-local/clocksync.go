@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"foxesslocal/internal/api"
 	"foxesslocal/internal/gateway"
 	"foxesslocal/internal/siteclock"
 )
@@ -15,9 +16,6 @@ const clockOrigin = "clock-sync"
 
 // clockWait bounds one clock write's wait for the inverter's echo.
 const clockWait = 15 * time.Second
-
-// audKindClock is the clock correction's audit kind.
-const audKindClock = "clock"
 
 // siteZone is the site's time zone (settings), nil until chosen.
 func (h *handle) siteZone() *time.Location {
@@ -42,14 +40,14 @@ func (h *handle) wallNow() (time.Time, bool) {
 // 2026-11-19, option b): every write through the gateway (C-003, C-008).
 func (h *handle) clockSyncer() *siteclock.Syncer {
 	return &siteclock.Syncer{
-		Zone:       h.siteZone,
-		Reading:    h.clockReading,
-		HostSynced: siteclock.HostSynced,
-		Online:     h.gw.HasFlow,
-		Set:        h.setClock,
-		Audit:      func(d string) { h.st.RecordAudit(h.clk(), audKindClock, d) },
-		Clock:      h.clk,
-		Tolerance:  h.clockTolerance,
+		Zone:      h.siteZone,
+		Reading:   h.clockReading,
+		HostSync:  siteclock.HostSync,
+		Online:    h.gw.HasFlow,
+		Set:       h.setClock,
+		Audit:     func(e siteclock.Event) { h.st.RecordAudit(e.At, api.AuditKindClock, api.ClockAuditDetail(e)) },
+		Clock:     h.clk,
+		Tolerance: h.clockTolerance,
 	}
 }
 
