@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-04
+
 ### Added
 
 - The automatic clock keeping says what it does. Each correction, a
