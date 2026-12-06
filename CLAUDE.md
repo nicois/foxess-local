@@ -42,6 +42,12 @@ Releases (D-023, `RELEASING.md`):
 Users install per `INSTALL.md`. Installed copies self-upgrade without root
 (`internal/update`, with the rollback guard `deploy/upgrade-guard.sh`).
 
+Flaky tests are defects, never retried away. `make flakehunt` (and
+`make flakehunt-race`) runs the suite repeatedly, shuffled, under CPU
+and disk load (`tools/flakehunt`), and names each failure with its
+output and a replay command. A failing release preflight names the
+failing tests and keeps the full output.
+
 For UI work, `go run ./tools/devui` serves the real API and UI over a
 seeded demo store. It needs no inverter, gate or root.
 

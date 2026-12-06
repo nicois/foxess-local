@@ -68,7 +68,13 @@ go run ./tools/changelog check -tags || die "CHANGELOG.md fails the check (see a
 
 if [ "${SKIP_TESTS:-}" != 1 ]; then
 	echo "==> go test ./..."
-	go test ./... >/dev/null || die "the tests fail: go test ./..."
+	testlog="$(mktemp -t foxess-ship-test.XXXXXX)"
+	if ! go test ./... >"$testlog" 2>&1; then
+		# name what failed (a flaky test must be found, not retried away)
+		grep -E '^[[:space:]]*(--- FAIL|FAIL|panic:|WARNING: DATA RACE)' "$testlog" | sed 's/^/    /' >&2 || true
+		die "the tests fail: go test ./... (full output: $testlog)"
+	fi
+	rm -f "$testlog"
 fi
 
 last="$(git tag -l 'v*.*.*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"

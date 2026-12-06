@@ -77,6 +77,9 @@ linters:
       - path: examples/aemo-spike/otlp(_test)?\.go
         linters:
           - tagliatelle
+      - path: tools/flakehunt/
+        linters:
+          - tagliatelle  # cmd/test2json's field names
       # tools/synthdb and tools/loadgen model the device's rates, frame
       # sizes and the UI's request mix: illustrative numbers, not tunables.
       - path: tools/(synthdb|loadgen)/

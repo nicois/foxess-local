@@ -1,6 +1,6 @@
 GIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 
-.PHONY: all foxess-local installer fmdata tag release sign verify-release publish prerelease final image synthdb pgo
+.PHONY: all foxess-local installer fmdata tag release sign verify-release publish prerelease final image synthdb pgo flakehunt flakehunt-race
 all: foxess-local installer
 
 # The app binary, stamped with the git short hash. The stamp is the
@@ -110,3 +110,14 @@ synthdb:
 
 pgo:
 	go tool pprof -proto pgo/*.pprof > cmd/foxess-local/default.pgo
+
+# Hunt flaky tests: the suite over and over, shuffled, at GOMAXPROCS 1
+# and 4, under CPU and disk load; every failure named with its output
+# and a replay command (tools/flakehunt). A flaky test is a defect: find
+# it here, fix it, never retry it away. FLAKEHUNT passes more flags
+# (e.g. FLAKEHUNT="-count 20 ./internal/store").
+flakehunt:
+	go run ./tools/flakehunt -count 5 -io 4 $(FLAKEHUNT)
+
+flakehunt-race:
+	go run ./tools/flakehunt -race -count 2 -io 4 $(FLAKEHUNT)

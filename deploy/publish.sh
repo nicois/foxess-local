@@ -180,7 +180,9 @@ case "$VERSION" in
 *-*) echo "prerelease: offered only to opted-in installations; the image is never tagged latest" ;;
 esac
 echo "the image workflow now builds the container image from the published assets"
-if git rev-parse -q --verify refs/remotes/origin/main >/dev/null 2>&1 \
-	&& ! git merge-base --is-ancestor "$tagcommit" refs/remotes/origin/main; then
-	echo "note: the release commit is not on origin/main yet: git push origin main"
+# ask GitHub, not refs/remotes/origin/main: ship.sh fetches and pushes by
+# URL, which never updates the local tracking ref
+remotemain="$(git ls-remote "https://github.com/$REPO.git" refs/heads/main 2>/dev/null | cut -f1)"
+if [ -n "$remotemain" ] && ! git merge-base --is-ancestor "$tagcommit" "$remotemain" 2>/dev/null; then
+	echo "note: the release commit is not on $REPO's main yet: push main"
 fi
