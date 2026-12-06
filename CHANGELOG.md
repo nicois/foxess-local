@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.7.1] - 2026-12-06
+
 ### Changed
 
 - INSTALL.md: pointing the inverter at the gateway offers the router's
