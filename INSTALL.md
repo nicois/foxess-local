@@ -93,7 +93,22 @@ inverter's address.
 
 4. **Point the inverter at this machine.** The inverter's Wi-Fi data
    logger (the dongle) needs a fixed address, with this machine as its
-   gateway. For the FoxESS WLan / Smart WB data logger (its user manual,
+   gateway. There are two ways to set that up:
+
+   - **From your router**, if it supports it: leave the dongle on DHCP
+     and give it a reservation with the fixed address and its own
+     gateway option set to this machine. You never log in to the dongle.
+   - **In the dongle's own web page**, below.
+
+   Before you log in to the dongle, find its model and version (on its
+   label; some have a QR code that links to the manual) and get its
+   user manual. The manual gives the default password, which may differ
+   from the one below. Several wrong passwords can lock you out of the
+   web page, and the only way to restart the dongle is then in that same
+   page: you may have to power down the whole inverter and battery
+   system to get back in.
+
+   For the FoxESS WLan / Smart WB data logger (its user manual,
    "Web Configuration"):
    1. From a phone or laptop, join the data logger's own Wi-Fi: its name is
       `W-` followed by the last 7 digits of the data logger's serial
@@ -123,10 +138,7 @@ inverter's address.
    also match the dongle by MAC, not only by address.
 
    Other data loggers have a similar page: set a static address, with
-   this machine as the gateway. Or leave the dongle on DHCP and give it
-   the fixed address and this machine as gateway from your router (a DHCP
-   reservation with its own gateway option), where the router supports
-   that.
+   this machine as the gateway.
 
 5. **Open the web UI** at `http://<this machine>:18080` and sign in with
    the token. The **setup** page opens: it checks that the inverter is

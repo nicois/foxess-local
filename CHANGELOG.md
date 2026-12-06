@@ -20,6 +20,13 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- INSTALL.md: pointing the inverter at the gateway offers the router's
+  DHCP reservation first, and says to check the dongle's model and
+  manual for its default password before logging in (wrong passwords
+  can lock you out until the inverter system is power-cycled).
+
 ## [v0.7.0] - 2026-12-04
 
 ### Added
