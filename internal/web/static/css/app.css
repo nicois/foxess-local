@@ -714,8 +714,12 @@ dl.kv {
   gap: 1.25rem;
   align-items: center;
 }
+/* one column (a phone, the wide dashboard's live view): the state of
+   charge, the view's headline, comes before the diagram (owner,
+   2026-12-07) */
 @container (max-width: 640px) {
-  .now-body { grid-template-columns: 1fr; gap: 0.5rem; }
+  .now-body { grid-template-columns: 1fr; gap: 0.75rem; }
+  .now-body > .batt { order: -1; }
 }
 
 /* power flow: HTML nodes over an SVG of the connections. Both place
@@ -1047,10 +1051,12 @@ dl.kv {
   button { min-height: 32px; }
 }
 
-/* Now header: the freshness/average line takes the slack; the window
-   control wraps under the title on narrow screens */
-.now .sec-head {
+/* under the diagram, the values it shows: their age and the window
+   (instant or an average) — the line takes the slack, the control
+   wraps under it on narrow screens */
+.now .now-foot {
   flex-wrap: wrap;
+  margin: 0.5rem 0 0;
   .seg button { min-height: 32px; padding: 0.25rem 0.65rem; font-size: 0.85rem; }
 }
 

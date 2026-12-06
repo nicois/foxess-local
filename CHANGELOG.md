@@ -20,6 +20,13 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard: the battery's state of charge comes before the power-flow
+  diagram on a phone and in the wide two-column view, and the
+  instant / 5 min / 30 min choice and the "updated … ago" line sit under
+  the diagram they apply to.
+
 ## [v0.7.2] - 2026-12-06
 
 ### Fixed

@@ -2081,17 +2081,19 @@ async function renderDashboard() {
   const label = RANGES.find(([r]) => r === S.histRange)?.[2] ?? "";
   return `
   <section class="panel now" aria-labelledby="now-h">
-    <div class="sec-head">
-      <h2 id="now-h" class="sr-only">${esc(tr("Power now"))}</h2>
-      <span id="now-age" class="muted small grow" aria-live="off"></span>
-      <div class="seg" role="group" aria-label="${esc(tr("Show power as"))}">
-        ${[["now", tr("instant")], ["5m", tr("5 min avg")], ["30m", tr("30 min avg")]].map(([w, l]) =>
-          `<button type="button" data-window="${w}" aria-pressed="${S.nowWindow === w}">${esc(l)}</button>`).join("")}
-      </div>
-    </div>
+    <h2 id="now-h" class="sr-only">${esc(tr("Power now"))}</h2>
     <p id="now-mode" class="now-mode">${nowModeHTML(S.state)}</p>
     <div class="now-body">
-      ${flowMarkup(false)}
+      <div class="now-flow">
+        ${flowMarkup(false)}
+        <div class="sec-head now-foot">
+          <span id="now-age" class="muted small grow" aria-live="off"></span>
+          <div class="seg" role="group" aria-label="${esc(tr("Show power as"))}">
+            ${[["now", tr("instant")], ["5m", tr("5 min avg")], ["30m", tr("30 min avg")]].map(([w, l]) =>
+              `<button type="button" data-window="${w}" aria-pressed="${S.nowWindow === w}">${esc(l)}</button>`).join("")}
+          </div>
+        </div>
+      </div>
       <div class="batt">
         <h3 class="node-label"><span class="sm-key s-batt" aria-hidden="true"></span>${esc(tr("Battery"))}</h3>
         <div id="soc" class="hero">—</div>
