@@ -20,6 +20,14 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The gate could read its own routing rule as missing: now and then
+  (more often on a busy machine or with many routing rules) a second
+  `up` failed with "File exists", leaving `foxess-gate.service` failed,
+  and the 5-minute check reported a false rule loss. The installer's
+  Docker and firewall checks could misread their output the same way.
+
 ## [v0.7.1] - 2026-12-06
 
 ### Changed

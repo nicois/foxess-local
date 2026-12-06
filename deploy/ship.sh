@@ -85,7 +85,7 @@ if [ "$mode" = final ] && [ "${NO_RC:-}" != 1 ]; then
 	[ -n "$rc" ] || die "no prerelease of $next yet: make prerelease first (NO_RC=1 to release without one)"
 	[ "$(git rev-parse "$rc^{commit}")" = "$(git rev-parse HEAD)" ] ||
 		die "HEAD has changes since $rc: make prerelease again, so the final ships what an rc tested (NO_RC=1 overrides)"
-	gh release view "$rc" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null | grep -qx false ||
+	[ "$(gh release view "$rc" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" = false ] ||
 		die "$rc is not published on GitHub: finish it first (make publish VERSION=$rc)"
 	echo "    $next ships $rc's commit"
 fi

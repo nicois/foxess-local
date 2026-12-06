@@ -112,14 +112,14 @@ fi
 [ -z "$FROM" ] || [ -d "$FROM" ] || die "--from: $FROM is not a directory"
 case "$FORWARD_MODE" in "" | off | telemetry_only | full) ;; *) die "--forward-mode: off, telemetry_only or full" ;; esac
 case "$VERSION" in "" | v[0-9]*.[0-9]*.[0-9]*) ;; *) die "--version: a release tag like v0.2.0" ;; esac
-if [ -n "$NEW_HOSTNAME" ] && ! echo "$NEW_HOSTNAME" | grep -Eq '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$'; then
+if [ -n "$NEW_HOSTNAME" ] && ! grep -Eq '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$' <<<"$NEW_HOSTNAME"; then
 	die "--hostname: letters, digits and hyphens (not $NEW_HOSTNAME)"
 fi
 
 # ---- preflight ----
 [ "$(id -u)" = 0 ] || die "run as root (sudo bash $0 ...)"
 [ "$(uname -m)" = aarch64 ] || die "this is for the arm64 OpenStick image (this machine is $(uname -m))"
-if ! tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qx 'qcom,msm8916'; then
+if ! grep -qx 'qcom,msm8916' <<<"$(tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null)"; then
 	[ -n "$FORCE" ] || die "not an MSM8916 device; for other machines follow INSTALL.md (or --force)"
 	say "not an MSM8916 device; continuing (--force)"
 fi
@@ -161,7 +161,7 @@ step_apt_suites() {
 # refresh the package lists before the first install: a fresh image has
 # none, and old ones name package versions the mirror no longer has
 APT_STALE=1
-installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+installed() { grep -q 'install ok installed' <<<"$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)"; }
 # need_pkgs PKG...: install whichever are missing
 need_pkgs() {
 	local p missing=""

@@ -98,10 +98,15 @@ fi
 if [ -n "$INVERTER_MAC" ] && ! nft list table ip6 foxess_gate6 >/dev/null 2>&1; then
 	alert "table ip6 foxess_gate6 missing (the IPv6 drop for ${INVERTER_MAC})"
 fi
-if ! ip rule show | grep -q "^${RULE_PRIORITY}:.*from all fwmark 0x${MARK} lookup ${ROUTE_TABLE}"; then
+# read each listing whole, then match: `ip … | grep -q` under pipefail
+# reads a present rule as missing when grep's early exit SIGPIPEs ip
+# (a false rule-loss; flakehunt, 2026-12-06)
+rules="$(ip rule show)" || rules=""
+if ! grep -q "^${RULE_PRIORITY}:.*from all fwmark 0x${MARK} lookup ${ROUTE_TABLE}" <<<"$rules"; then
     alert "fwmark routing rule missing (fwmark ${MARK} table ${ROUTE_TABLE})"
 fi
-if ! ip route show table "$ROUTE_TABLE" 2>/dev/null | grep -q '^local default dev lo'; then
+routes="$(ip route show table "$ROUTE_TABLE" 2>/dev/null)" || routes=""
+if ! grep -q '^local default dev lo' <<<"$routes"; then
     alert "local route missing in table ${ROUTE_TABLE}"
 fi
 

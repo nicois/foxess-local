@@ -73,6 +73,16 @@ Tree-level gaps that are not yet invariant-shaped. Graduation targets: C-NNN, ne
 
 ## Graduated
 
+### DEF-010 [GRADUATED]: The gate's presence checks read a live rule as missing (pipefail + `grep -q`)
+**Category**: other
+**Statement** (found by `tools/flakehunt`, 2026-12-06, after a release preflight failed once under load): `apply-gate.sh` and `check-gate.sh` tested for the fwmark rule and the local route with `ip … | grep -q` under `set -o pipefail`. grep exits at the first match; when ip still has output to write it dies of SIGPIPE, the pipeline fails, and a present rule reads as missing. `up` then re-added it and failed ("RTNETLINK answers: File exists", leaving `foxess-gate.service` failed), and the check reported a false rule-loss (and re-applied the gate). Timing-dependent: rare on a quiet machine, certain with a long rule table. Very likely also the cause of the 2026-11-19 OpenStick "File exists" failure, which the `up` lock (e89654a) was meant to fix.
+**Why it matters**: P-004 — a false rule-loss alarm and a failed gate unit are noise the owner must chase; C-007 — a check that misreads the gate cannot be trusted to find a real loss.
+**Graduation path**: read each listing whole, then match it (here-string). Bug, not an invariant: the fix closes the entry.
+**Status**: graduated (2026-12-06)
+**Blocked on**: none
+**Discovered**: 2026-12-06, `TestGateConcurrentUp` and `TestGateCheckConntrackTuples` failing 1 run in 10 under `tools/flakehunt` load
+**Graduated**: 2026-12-06 — both scripts capture the listing before matching; `TestGateSeesItsRuleInALongRuleTable` (thousands of rules after the gate's: deterministic red) pins it, and `TestNoPipeIntoQuietGrep` forbids piping into a quiet grep in any deploy script (17 instances converted, including the installer's Docker drop-policy and firewall checks).
+
 ### DEF-009 [GRADUATED]: Inverter-listener bind failure leaves the service UP but degraded
 **Category**: missing-feature-area
 **Statement** (observed live 2026-11-15 22:24 during the stage-1b cutover): an inverter-listener bind failure (EADDRINUSE — the tproxied inverter session's kernel socket, still live in FIN_WAIT 59 ms after the local FIN, blocked the `0.0.0.0:14431` bind; prox's `transparentListen` binds without SO_REUSEADDR, so FIN_WAIT and TIME_WAIT both block it, up to ~60 s on the gateway host (re-corrected 2026-11-16)) leaves the service UP but degraded: HTTP/REST alive, inverter leg silently dead, the journal is the only trace.

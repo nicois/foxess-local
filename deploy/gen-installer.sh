@@ -141,7 +141,7 @@ check_requirements() {
 			echo "  ! IPv4 forwarding is off: the inverter's NTP (the only other traffic the gate allows) will not pass"
 			echo "    fix: echo net.ipv4.ip_forward=1 > /etc/sysctl.d/90-foxess.conf && sysctl --system"
 		fi
-		if command -v docker >/dev/null 2>&1 && nft list chain ip filter FORWARD 2>/dev/null | grep -q 'policy drop'; then
+		if command -v docker >/dev/null 2>&1 && grep -q 'policy drop' <<<"$(nft list chain ip filter FORWARD 2>/dev/null)"; then
 			echo "  ! Docker sets the forward policy to drop: the inverter's NTP will not pass"
 			echo "    fix: iptables -I DOCKER-USER -s <inverter-ip> -p udp --dport 123 -j ACCEPT"
 		fi
@@ -151,7 +151,7 @@ check_requirements() {
 		fi
 	fi
 	if [ -n "$APP" ]; then
-		if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+		if command -v ufw >/dev/null 2>&1 && grep -q '^Status: active' <<<"$(ufw status 2>/dev/null)"; then
 			echo "  ! ufw is active: the web UI (port 18080) may be blocked"
 			echo "    fix: ufw allow from 192.168.0.0/16 to any port 18080 proto tcp   (your LAN range)"
 		fi
@@ -208,7 +208,7 @@ pkg_install() {
 # valid_ipv4 ADDR: four decimal octets, each 0-255.
 valid_ipv4() {
 	local IFS=. o n=0
-	echo "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
+	grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' <<<"$1" || return 1
 	for o in $1; do
 		[ "$o" -le 255 ] || return 1
 		n=$((n + 1))
@@ -384,13 +384,13 @@ if [ -n "$INVERTER_IP" ]; then
 	for own in $(hostname -I 2>/dev/null); do
 		[ "$own" != "$INVERTER_IP" ] || die "--inverter-ip: $INVERTER_IP is this machine's own address, not the inverter's"
 	done
-	if ip -4 route get "$INVERTER_IP" 2>/dev/null | grep -q ' via '; then
+	if grep -q ' via ' <<<"$(ip -4 route get "$INVERTER_IP" 2>/dev/null)"; then
 		say "warning: $INVERTER_IP is not on this machine's local network (it is reached through a router);"
 		say "         the inverter must be on the same network for this machine to be its gateway"
 	fi
 fi
 if [ -n "$INVERTER_MAC" ]; then
-	echo "$INVERTER_MAC" | grep -Eq '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$' || die "--inverter-mac: not a MAC address: $INVERTER_MAC"
+	grep -Eq '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$' <<<"$INVERTER_MAC" || die "--inverter-mac: not a MAC address: $INVERTER_MAC"
 fi
 
 # ---- what the vendor cloud may receive (first install: asked, never
@@ -591,12 +591,12 @@ ui_ok() { # GET /healthz on the local listener (no curl needed)
 	printf 'GET /healthz HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
 	reply="$(timeout 5 cat <&3)"
 	exec 3<&-
-	echo "$reply" | grep -q '"status":"ok"'
+	grep -q '"status":"ok"' <<<"$reply"
 }
 inverter_connected() {
 	local ip
 	ip="$(gate_inverter_ip)"
-	[ -n "$ip" ] && ss -tn state established '( sport = :14431 )' 2>/dev/null | grep -q "$ip:"
+	[ -n "$ip" ] && grep -q "$ip:" <<<"$(ss -tn state established '( sport = :14431 )' 2>/dev/null)"
 }
 if [ -n "$ENABLE" ]; then
 	echo

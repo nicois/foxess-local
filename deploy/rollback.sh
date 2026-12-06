@@ -96,7 +96,7 @@ if [ -n "$HAVE_PROX" ] && [[ "$(systemctl is-active prox.service 2>/dev/null)" !
     log "ERROR: prox.service is not active"
     exit 1
 fi
-if [ -n "$HAVE_PROX" ] && ! ss -ltn 2>/dev/null | grep -q "[:.]${PROX_PORT}\b"; then
+if [ -n "$HAVE_PROX" ] && ! grep -q "[:.]${PROX_PORT}\b" <<<"$(ss -ltn 2>/dev/null)"; then
     log "ERROR: nothing listening on :$PROX_PORT"
     exit 1
 fi

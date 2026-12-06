@@ -96,14 +96,22 @@ gateway_ip() {
     ip -4 route get "$INVERTER_IP" 2>/dev/null | grep -oP 'src \K[\d.]+' | tail -1
 }
 
+# The presence checks read the whole listing before matching it: piped
+# into `grep -q` under pipefail, ip dies of SIGPIPE when grep stops at
+# the first match with output still to come, and the rule reads as
+# missing (a second `up` then failed "File exists"; flakehunt, 2026-12-06).
 fw_rule_present() {
+    local rules
+    rules="$(ip rule show)" || return 1
     # iproute2 renders the fwmark in hex (mark 1 -> "fwmark 0x1")
-    ip rule show | grep -q "^${RULE_PRIORITY}:.*from all fwmark 0x${MARK} lookup ${ROUTE_TABLE}"
+    grep -q "^${RULE_PRIORITY}:.*from all fwmark 0x${MARK} lookup ${ROUTE_TABLE}" <<<"$rules"
 }
 
 local_route_present() {
+    local routes
+    routes="$(ip route show table "$ROUTE_TABLE" 2>/dev/null)" || return 1
     # iproute2 renders 0.0.0.0/0 as "default"
-    ip route show table "$ROUTE_TABLE" 2>/dev/null | grep -q '^local default dev lo'
+    grep -q '^local default dev lo' <<<"$routes"
 }
 
 # ensure_routing brings the fwmark routing to the "exists" state and

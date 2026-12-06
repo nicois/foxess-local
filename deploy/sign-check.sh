@@ -33,7 +33,7 @@ fi
 for b in $bins; do
 	# every version-shaped string in the binary, whole: v0.4.1-rc.10 is
 	# not v0.4.1-rc.1, nor v0.4.1-rc.1 v0.4.1
-	if ! grep -aoE "$tag" "$DIST/$b" | grep -qxF -- "$VERSION"; then
+	if ! grep -qxF -- "$VERSION" <<<"$(grep -aoE "$tag" "$DIST/$b")"; then
 		echo "sign-check: $DIST/$b does not carry $VERSION: run make release VERSION=$VERSION (or, while make prerelease/final/publish builds it, wait for its \"ready to sign\" line)" >&2
 		exit 2
 	fi

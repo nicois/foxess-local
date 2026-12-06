@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -139,6 +140,53 @@ func section(s, from, to string) string {
 		return ""
 	}
 	return s[i:j]
+}
+
+// TestGateSeesItsRuleInALongRuleTable (flakehunt, 2026-12-06): the
+// presence checks piped `ip rule show` into `grep -q` under pipefail.
+// grep exits at the first match; when ip still has output to write it
+// dies of SIGPIPE, the pipeline fails, and the rule reads as missing —
+// so `up` re-added it ("File exists") and the check reported a false
+// rule-loss. It depended on timing, and failed now and then under load.
+// Thousands of rules after the gate's make the SIGPIPE certain.
+func TestGateSeesItsRuleInALongRuleTable(t *testing.T) {
+	env := append(gateEnv(t, ""), "CONNTRACK=/nonexistent/conntrack", "APPLY=false")
+	out := gateNS(t, env, `
+bash apply-gate.sh up >/dev/null
+for p in $(seq 4000 7999); do echo "rule add priority $p table 200"; done | ip -batch -
+for p in $(seq 4000 7999); do echo "route add local 10.$((p / 256)).$((p % 256)).0/24 dev lo table 100"; done | ip -batch -
+if bash apply-gate.sh up; then echo "== up ok"; else echo "== up failed"; fi
+if bash check-gate.sh; then echo "== check ok"; else echo "== check failed"; fi
+`)
+	if !strings.Contains(out, "== up ok") {
+		t.Errorf("a second up with a long rule table failed:\n%s", out)
+	}
+	if !strings.Contains(out, "== check ok") || strings.Contains(out, "RULE-LOSS") {
+		t.Errorf("the check called a present gate missing:\n%s", out)
+	}
+}
+
+// TestNoPipeIntoQuietGrep: no deploy script pipes into `grep -q`. Under
+// pipefail the early exit SIGPIPEs the writer and a match reads as no
+// match (TestGateSeesItsRuleInALongRuleTable); capture the output and
+// match it with a here-string instead.
+func TestNoPipeIntoQuietGrep(t *testing.T) {
+	scripts, err := filepath.Glob("*.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	piped := regexp.MustCompile(`\|\s*grep\s+(-[a-zA-Z]*q|--quiet)`)
+	for _, s := range scripts {
+		b, err := os.ReadFile(s) //nolint:gosec // G304: this package's scripts
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if code, _, _ := strings.Cut(line, "#"); piped.MatchString(code) {
+				t.Errorf("%s:%d pipes into a quiet grep: %s", s, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
 }
 
 // TestGateCheckWithoutConntrack: conntrack is optional — without it the
