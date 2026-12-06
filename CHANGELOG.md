@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.7.2] - 2026-12-06
+
 ### Fixed
 
 - The gate could read its own routing rule as missing: now and then
