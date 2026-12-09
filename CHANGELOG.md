@@ -26,6 +26,8 @@ version; anything else bumps the patch version.
   diagram on a phone and in the wide two-column view, and the
   instant / 5 min / 30 min choice and the "updated … ago" line sit under
   the diagram they apply to.
+- The power-flow diagram's boxes no longer carry the small coloured key
+  line beside their labels; the history charts' legends keep theirs.
 
 ## [v0.7.2] - 2026-12-06
 

@@ -1945,7 +1945,7 @@ async function loadState() {
 
 function flowNode(k, label, area) {
   return `<div class="node ${area}">
-      <div class="node-label"><span class="sm-key s-${k}" aria-hidden="true"></span>${label}</div>
+      <div class="node-label">${label}</div>
       <div id="fv-${k}" class="node-value">—</div>
       <div id="fp-${k}" class="node-phrase muted">—</div>
     </div>`;
