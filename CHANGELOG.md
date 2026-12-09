@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.7.3] - 2026-12-09
+
 ### Changed
 
 - Dashboard: the battery's state of charge comes before the power-flow
