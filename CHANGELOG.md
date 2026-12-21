@@ -20,6 +20,13 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- The Help page's download panel is now “Device summary"
+  (was “Diagnostics”). The problem-report panel is tinted
+  amber and the device-summary panel green, so the two
+  downloads are distinguishable at a glance.
+
 ## [v0.10.0] - 2026-12-21
 
 ### Added
