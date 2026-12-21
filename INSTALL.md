@@ -369,7 +369,7 @@ Settings are locked; an installer can enable untested writes for that
 exact model and firmware (Inverter → About this inverter), at their own
 risk.
 
-To help add full support: **System → Help → Download bundle**. The bundle contains recent messages and register readings with
+To help add full support: **System → Help → Download device summary**. The device summary contains recent messages and register readings with
 serial numbers and dates removed — you can inspect it before sharing it
 in a GitHub issue. Nothing is uploaded automatically.
 
