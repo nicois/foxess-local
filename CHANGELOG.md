@@ -33,6 +33,10 @@ version; anything else bumps the patch version.
   so they say why and how to re-run the installer. The installer
   stamps the revision it wrote. After setup, the System page's Setup
   link counts what needs attention.
+- The schedule override (`GET /state`, `GET` and `PUT
+  /schedule/override`) has `yours`: true when the caller's token
+  holds it. A sidecar tells its own override from another's without
+  knowing its token's name.
 
 ### Changed
 
@@ -54,6 +58,15 @@ version; anything else bumps the patch version.
   write the new files and leave the running gate as it was until a
   reboot. The gate unit reloads (one atomic replacement), never
   restarts (a stop would leave the inverter unfiltered for a moment).
+- `examples/aemo-spike` recognises its own override from `yours`.
+  With a token not named like `-name`, it took its override for
+  another's: a spike's discharge ran on after the price fell, until
+  its lease ended. It still matches `-name` on a foxess-local too old
+  to say.
+- `examples/aemo-spike` discharges at 10500 W by default (was 5000 W),
+  the most foxess-local allows. A spike inside the owner's own force
+  window no longer cuts its power; the export limit still caps what
+  reaches the grid.
 
 ## [v0.10.0] - 2026-12-21
 
