@@ -860,5 +860,7 @@
   "close the synthetic-ack window?": "chiudere la finestra synthetic-ack?",
   "Synthetic successes stop; the cloud's writes are dropped again.": "I successi sintetici terminano; le scritture del cloud sono di nuovo scartate.",
   "synthetic-ack window open (until {time})": "finestra synthetic-ack aperta (fino alle {time})",
-  "synthetic-ack window closed": "finestra synthetic-ack chiusa"
+  "synthetic-ack window closed": "finestra synthetic-ack chiusa",
+  "Gate files out of date": "File del gate non aggiornati",
+  "{n} need attention": "{n} richiedono attenzione"
 }

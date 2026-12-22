@@ -14,6 +14,10 @@ RemainAfterExit=yes
 # rather than failed; nothing to gate
 ExecCondition=/usr/local/lib/foxess-local/apply-gate.sh configured
 ExecStart=/usr/local/lib/foxess-local/apply-gate.sh up
+# reload re-applies (the installer's re-run): `up` replaces the gate in
+# one atomic transaction, where a restart's stop (`down`) would leave
+# the inverter unfiltered for a moment
+ExecReload=/usr/local/lib/foxess-local/apply-gate.sh up
 ExecStop=/usr/local/lib/foxess-local/apply-gate.sh down
 
 [Install]

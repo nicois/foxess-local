@@ -860,5 +860,7 @@
   "close the synthetic-ack window?": "关闭合成 ACK 窗口？",
   "Synthetic successes stop; the cloud's writes are dropped again.": "合成成功响应停止；云端的写入将再次被丢弃。",
   "synthetic-ack window open (until {time})": "合成 ACK 窗口已开启（至 {time}）",
-  "synthetic-ack window closed": "合成 ACK 窗口已关闭"
+  "synthetic-ack window closed": "合成 ACK 窗口已关闭",
+  "Gate files out of date": "网关文件已过时",
+  "{n} need attention": "{n} 项需要注意"
 }

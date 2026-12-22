@@ -38,6 +38,10 @@ const (
 	// while the boot-time drop still blocks the inverter (no cloud, no
 	// data for the app), and applied it (DEF-012).
 	SystemGateNotApplied = "gate-not-applied"
+	// SystemGateFilesOutdated: the installed gate files are older than
+	// this version expects; the installer must be re-run (once per
+	// expected revision).
+	SystemGateFilesOutdated = "gate-files-outdated"
 	// SystemUpgradeRolledBack: the upgrade guard restored the previous
 	// binary (F2).
 	SystemUpgradeRolledBack = "upgrade-rolled-back"

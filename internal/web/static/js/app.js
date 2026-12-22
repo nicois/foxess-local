@@ -931,6 +931,7 @@ const SYSTEM_TITLE = {
   "alert": tr("Alert"),
   "gate-rule-loss": tr("Gate rules missing"),
   "gate-not-applied": tr("Gate not applied: inverter blocked"),
+  "gate-files-outdated": tr("Gate files out of date"),
   "upgrade-rolled-back": tr("Upgrade rolled back"),
   "grid-lost": tr("Grid down"),
   "grid-restored": tr("Grid back"),
@@ -2783,7 +2784,8 @@ async function renderSystem() {
     ${hubLink("site", tr("Site"), esc(tr("time zone, inverter clock, battery capacity")), ICO.site)}
     ${hubLink("storage", tr("Storage"), esc(tr("how much history is kept, and how often it is saved")), ICO.storage)}
     ${hubLink("help", tr("Help"), esc(tr("report a problem, device summary, API description")), ICO.help)}
-    ${setup?.completed || !setup ? hubLink("setup", tr("Setup"), esc(tr("the first-run checks and choices, again")), ICO.setup) : ""}
+    ${setup?.completed || !setup ? hubLink("setup", tr("Setup"),
+        esc(left ? tr("{n} need attention", { n: left }) : tr("the first-run checks and choices, again")), ICO.setup) : ""}
   </ul>`;
 }
 

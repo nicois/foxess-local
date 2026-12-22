@@ -27,6 +27,12 @@ version; anything else bumps the patch version.
   and applied it. Readiness and `doctor` say the same. When the
   check cannot put the gate back, its notice and readiness line say so
   instead of reporting a recovery.
+- A "Gate files" check (System → Setup, readiness, `doctor`) and one
+  `gate-files-outdated` notice when the gate files are older than the
+  running version expects: a self-upgrade replaces only the binary,
+  so they say why and how to re-run the installer. The installer
+  stamps the revision it wrote. After setup, the System page's Setup
+  link counts what needs attention.
 
 ### Changed
 
@@ -44,6 +50,10 @@ version; anything else bumps the patch version.
   not unfiltered, but sent no data for about 5 minutes. The gate now
   needs no route; a failure names its line. Re-run `installer.sh` to
   get the fixed gate scripts and unit (DEF-012).
+- A re-run of the installer applies the new gate at once. It used to
+  write the new files and leave the running gate as it was until a
+  reboot. The gate unit reloads (one atomic replacement), never
+  restarts (a stop would leave the inverter unfiltered for a moment).
 
 ## [v0.10.0] - 2026-12-21
 
