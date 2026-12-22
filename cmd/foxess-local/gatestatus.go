@@ -63,7 +63,13 @@ type gateStatus struct {
 	TS     time.Time
 	Result string // ok | rule-loss | not-applied
 	Detail string
+	// Reapply is the check's own repair: ok, failed, or empty (not
+	// attempted, or a check from before it was recorded).
+	Reapply string
 }
+
+// reapplyFailed is the status file's reapply value for a failed repair.
+const reapplyFailed = "failed"
 
 // readGateStatus parses the status file (ts=, result=, detail= lines).
 func readGateStatus(path string) (gateStatus, error) {
@@ -87,6 +93,8 @@ func readGateStatus(path string) (gateStatus, error) {
 			g.Result = v
 		case "detail":
 			g.Detail = v
+		case "reapply":
+			g.Reapply = v
 		}
 	}
 	if g.TS.IsZero() || g.Result == "" {
@@ -107,6 +115,14 @@ func gateStatusCheck(path string, now time.Time) api.Check {
 		c.Status = api.CheckWarn
 		c.Detail = fmt.Sprintf("the last gate check ran %s ago: the 5-minute check has stopped", now.Sub(g.TS).Round(time.Minute))
 		c.Fix = "Start it: `sudo systemctl enable --now foxess-gate-check.timer`."
+	case g.Result == gateRuleLoss && g.Reapply == reapplyFailed:
+		c.Status = api.CheckFail
+		c.Detail = "the last check found rule loss (" + g.Detail + ") and re-applying the gate failed"
+		c.Fix = "See why: `journalctl -t foxess-gate -n 20`; apply it: `sudo systemctl restart foxess-gate`."
+	case g.Result == gateNotApplied && g.Reapply == reapplyFailed:
+		c.Status = api.CheckFail
+		c.Detail = "the gate is not applied and applying it failed: the boot-time drop still blocks the inverter, so no data reaches the app"
+		c.Fix = "See why: `journalctl -u foxess-gate -b` and `journalctl -t foxess-gate -n 20`; apply it: `sudo systemctl restart foxess-gate`."
 	case g.Result == gateRuleLoss:
 		c.Status = api.CheckFail
 		c.Detail = "the last check found rule loss (" + g.Detail + ") and re-applied the gate"
@@ -131,10 +147,15 @@ func watchGateStatus(ctx context.Context, path string, publish func(api.SystemEv
 	for {
 		if g, err := readGateStatus(path); err == nil && g.TS.After(seen) {
 			seen = g.TS
-			switch g.Result {
-			case gateRuleLoss:
+			failed := g.Reapply == reapplyFailed
+			switch {
+			case g.Result == gateRuleLoss && failed:
+				publish(api.SystemEvent{Type: api.SystemGateRuleLoss, Detail: g.Detail + " (re-applying the gate failed)"})
+			case g.Result == gateRuleLoss:
 				publish(api.SystemEvent{Type: api.SystemGateRuleLoss, Detail: g.Detail + " (the gate was re-applied)"})
-			case gateNotApplied:
+			case g.Result == gateNotApplied && failed:
+				publish(api.SystemEvent{Type: api.SystemGateNotApplied, Detail: g.Detail + " (applying it failed: the inverter is still blocked)"})
+			case g.Result == gateNotApplied:
 				publish(api.SystemEvent{Type: api.SystemGateNotApplied, Detail: g.Detail + " (it has been applied now)"})
 			}
 		}

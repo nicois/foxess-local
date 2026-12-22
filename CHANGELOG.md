@@ -24,7 +24,9 @@ version; anything else bumps the patch version.
 
 - A `gate-not-applied` notice (warning): the gate check found the
   gate missing while the boot-time drop still blocked the inverter,
-  and applied it. Readiness and `doctor` say the same.
+  and applied it. Readiness and `doctor` say the same. When the
+  check cannot put the gate back, its notice and readiness line say so
+  instead of reporting a recovery.
 
 ### Changed
 

@@ -411,8 +411,9 @@ ip addr add 192.0.2.1/24 dev gw0; ip link set gw0 up
 ip -n inv addr add 192.0.2.10/24 dev inv0; ip -n inv link set inv0 up
 ip -n inv route add default via 192.0.2.1
 bash apply-gate.sh up
-GATE_E2E_ROLE=listen $GATE_E2E_HELPER & l=$!
-sleep 0.3
+mkfifo /run/ready
+GATE_E2E_ROLE=listen GATE_E2E_READY=/run/ready $GATE_E2E_HELPER & l=$!
+read -r -t 10 _ </run/ready
 GATE_E2E_ROLE=dial ip netns exec inv $GATE_E2E_HELPER
 wait $l
 '`)
@@ -439,6 +440,11 @@ func TestGateE2EHelper(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// bound: the dialer may start (no sleep guessing at readiness)
+		//nolint:gosec // G703: the path is the test's own FIFO, set by TestGateTproxyDelivers
+		if err := os.WriteFile(os.Getenv("GATE_E2E_READY"), []byte("listening\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		if tl, ok := l.(*net.TCPListener); ok {
 			_ = tl.SetDeadline(time.Now().Add(5 * time.Second))
 		}
@@ -462,16 +468,29 @@ func TestGateE2EHelper(t *testing.T) {
 // "the inverter was unfiltered" — while the boot-time drop still blocked
 // it. Boot drop only is its own result, not-applied; no table at all
 // stays rule-loss. `show` says the same (exit 3 for boot drop only).
+// The status file records whether the check's own apply worked
+// (reapply=ok|failed): a failed repair is never reported as a recovery
+// (Greptile, v0.10.0..9dc5486).
 func TestGateCheckTellsBlockedFromUnfiltered(t *testing.T) {
+	const (
+		bootDrop   = "bash apply-gate.sh early >/dev/null"
+		noTables   = ":"
+		applyOK    = "/bin/true"
+		applyFail  = "/bin/false"
+		ruleLoss   = "result=rule-loss\n"
+		notApplied = "result=not-applied\n"
+	)
 	for name, tc := range map[string]struct {
-		setup, result, detail string
-		show                  string
+		setup, apply, result, detail, reapply string
+		show                                  string
 	}{
-		"boot drop only": {"bash apply-gate.sh early >/dev/null", "result=not-applied\n", "boot-time drop", "== show 3"},
-		"no tables":      {"true", "result=rule-loss\n", "table ip foxess_gate missing", "== show 1"},
+		"boot drop only":              {bootDrop, applyOK, notApplied, "boot-time drop", "reapply=ok\n", "== show 3"},
+		"boot drop only, apply fails": {bootDrop, applyFail, notApplied, "boot-time drop", "reapply=failed\n", "== show 3"},
+		"no tables":                   {noTables, applyOK, ruleLoss, "table ip foxess_gate missing", "reapply=ok\n", "== show 1"},
+		"no tables, apply fails":      {noTables, applyFail, ruleLoss, "table ip foxess_gate missing", "reapply=failed\n", "== show 1"},
 	} {
 		status := filepath.Join(t.TempDir(), "status")
-		env := append(gateEnv(t, ""), "CONNTRACK=/nonexistent/conntrack", "APPLY=true", "STATUS_DIR="+status)
+		env := append(gateEnv(t, ""), "CONNTRACK=/nonexistent/conntrack", "APPLY="+tc.apply, "STATUS_DIR="+status)
 		out := gateNS(t, env, tc.setup+`
 if bash check-gate.sh; then echo "== check ok"; else echo "== check failed"; fi
 if bash apply-gate.sh show; then echo "== show 0"; else echo "== show $?"; fi
@@ -479,14 +498,14 @@ if bash apply-gate.sh show; then echo "== show 0"; else echo "== show $?"; fi
 		if !strings.Contains(out, "== check failed") || !strings.Contains(out, tc.show) {
 			t.Errorf("%s: check/show:\n%s", name, out)
 		}
-		if name == "boot drop only" && !strings.Contains(out, "boot-time drop only") {
+		if strings.HasPrefix(name, "boot drop only") && !strings.Contains(out, "boot-time drop only") {
 			t.Errorf("%s: show does not say so:\n%s", name, out)
 		}
 		b, err := os.ReadFile(filepath.Join(status, "status")) //nolint:gosec // G304: the test's own temp dir
 		if err != nil {
 			t.Fatalf("%s: no status file: %v", name, err)
 		}
-		if s := string(b); !strings.Contains(s, tc.result) || !strings.Contains(s, tc.detail) {
+		if s := string(b); !strings.Contains(s, tc.result) || !strings.Contains(s, tc.detail) || !strings.Contains(s, tc.reapply) {
 			t.Errorf("%s: status file:\n%s", name, s)
 		}
 	}
