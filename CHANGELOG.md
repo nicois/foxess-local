@@ -20,12 +20,28 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Added
+
+- A `gate-not-applied` notice (warning): the gate check found the
+  gate missing while the boot-time drop still blocked the inverter,
+  and applied it. Readiness and `doctor` say the same.
+
 ### Changed
 
 - The Help page's download panel is now “Device summary"
   (was “Diagnostics”). The problem-report panel is tinted
   amber and the device-summary panel green, so the two
   downloads are distinguishable at a glance.
+
+### Fixed
+
+- The gate now loads at boot. It waited for the network, then
+  failed without a word when the address came later (OpenStick: 45 s
+  later). The 5-minute check applied it, and after each power cut the
+  owner got a critical "the inverter was unfiltered". It was blocked,
+  not unfiltered, but sent no data for about 5 minutes. The gate now
+  needs no route; a failure names its line. Re-run `installer.sh` to
+  get the fixed gate scripts and unit (DEF-012).
 
 ## [v0.10.0] - 2026-12-21
 

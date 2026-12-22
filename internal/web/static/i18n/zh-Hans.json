@@ -157,6 +157,7 @@
   "Frame messages": "帧消息",
   "Frame type": "帧类型",
   "Full": "完全",
+  "Gate not applied: inverter blocked": "网关规则未应用：逆变器已被阻断",
   "Gate rules missing": "网关规则缺失",
   "Generation limit": "发电限值",
   "Generator": "发电机",

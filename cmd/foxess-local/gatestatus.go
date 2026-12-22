@@ -24,6 +24,9 @@ const (
 	gatePollEvery = time.Minute
 	// gateRuleLoss is check-gate.sh's failing result.
 	gateRuleLoss = "rule-loss"
+	// gateNotApplied: the gate was missing but the boot-time drop still
+	// blocked the inverter (DEF-012); the check applied the gate.
+	gateNotApplied = "not-applied"
 )
 
 // gateEnvPath is the gate's settings (root 0644, installer-seeded).
@@ -58,7 +61,7 @@ func gateIdleCheck() api.Check {
 // gateStatus is one check's result.
 type gateStatus struct {
 	TS     time.Time
-	Result string // ok | rule-loss
+	Result string // ok | rule-loss | not-applied
 	Detail string
 }
 
@@ -108,6 +111,10 @@ func gateStatusCheck(path string, now time.Time) api.Check {
 		c.Status = api.CheckFail
 		c.Detail = "the last check found rule loss (" + g.Detail + ") and re-applied the gate"
 		c.Fix = "See `journalctl -t foxess-gate -n 20`; the next check (within 5 minutes) confirms the re-apply."
+	case g.Result == gateNotApplied:
+		c.Status = api.CheckWarn
+		c.Detail = "the last check found the gate not applied — the boot-time drop blocked the inverter, so no data reached the app — and applied it"
+		c.Fix = "See why `foxess-gate.service` did not apply it: `journalctl -u foxess-gate -b`; the next check (within 5 minutes) confirms the gate."
 	default:
 		c.Status = api.CheckOK
 		c.Detail = fmt.Sprintf("the rules were in place %s ago", now.Sub(g.TS).Round(time.Minute))
@@ -115,7 +122,8 @@ func gateStatusCheck(path string, now time.Time) api.Check {
 	return c
 }
 
-// watchGateStatus publishes each new rule-loss result once (F2) until
+// watchGateStatus publishes each new rule-loss or not-applied result
+// once (F2) until
 // ctx is done. A result older than gateStaleAfter when the app starts is
 // not news.
 func watchGateStatus(ctx context.Context, path string, publish func(api.SystemEvent)) {
@@ -123,8 +131,11 @@ func watchGateStatus(ctx context.Context, path string, publish func(api.SystemEv
 	for {
 		if g, err := readGateStatus(path); err == nil && g.TS.After(seen) {
 			seen = g.TS
-			if g.Result == gateRuleLoss {
+			switch g.Result {
+			case gateRuleLoss:
 				publish(api.SystemEvent{Type: api.SystemGateRuleLoss, Detail: g.Detail + " (the gate was re-applied)"})
+			case gateNotApplied:
+				publish(api.SystemEvent{Type: api.SystemGateNotApplied, Detail: g.Detail + " (it has been applied now)"})
 			}
 		}
 		select {

@@ -930,6 +930,7 @@ const SYSTEM_TITLE = {
   "maintenance-closed": tr("Maintenance window closed"),
   "alert": tr("Alert"),
   "gate-rule-loss": tr("Gate rules missing"),
+  "gate-not-applied": tr("Gate not applied: inverter blocked"),
   "upgrade-rolled-back": tr("Upgrade rolled back"),
   "grid-lost": tr("Grid down"),
   "grid-restored": tr("Grid back"),

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -44,6 +45,37 @@ func TestGateStatusCheck(t *testing.T) {
 	if c := gateStatusCheck(path, now); c.Status != api.CheckWarn {
 		t.Fatalf("stale: %+v", c)
 	}
+	// DEF-012: the boot-time drop alone blocks the inverter — a warning
+	// that says so, never "unfiltered"
+	writeStatus(t, path, now.Add(-time.Minute), "not-applied", "the gate was not applied: the boot-time drop is still in place")
+	if c := gateStatusCheck(path, now); c.Status != api.CheckWarn || !strings.Contains(c.Detail, "blocked") || strings.Contains(c.Detail, "unfiltered") || c.Fix == "" {
+		t.Fatalf("not applied: %+v", c)
+	}
+}
+
+// TestWatchGateNotApplied (DEF-012): a not-applied result is published
+// as gate-not-applied, not as rule loss.
+func TestWatchGateNotApplied(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "status")
+		var mu sync.Mutex
+		var got []api.SystemEvent
+		publish := func(e api.SystemEvent) { mu.Lock(); got = append(got, e); mu.Unlock() }
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { watchGateStatus(ctx, path, publish); close(done) }()
+		synctest.Wait()
+		writeStatus(t, path, time.Now(), "not-applied", "the gate was not applied")
+		time.Sleep(gatePollEvery)
+		synctest.Wait()
+		cancel()
+		<-done
+		mu.Lock()
+		defer mu.Unlock()
+		if len(got) != 1 || got[0].Type != api.SystemGateNotApplied || got[0].Detail != "the gate was not applied (it has been applied now)" {
+			t.Fatalf("published %+v", got)
+		}
+	})
 }
 
 // TestWatchGateStatus: each new rule-loss result is published once, as

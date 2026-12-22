@@ -43,6 +43,7 @@ var systemNotices = map[string]struct {
 	api.SystemBatteryLow:              {notify.Warning, "Battery low"},
 	api.SystemBatteryForecastLow:      {notify.Warning, "Battery running low"},
 	api.SystemGateRuleLoss:            {notify.Critical, "Gate rule loss: the inverter was unfiltered"},
+	api.SystemGateNotApplied:          {notify.Warning, "Gate not applied: the inverter was blocked"},
 	api.SystemUpgradeRolledBack:       {notify.Critical, "Upgrade rolled back"},
 	api.SystemMaintenanceOpened:       {notify.Warning, "Maintenance window opened: the cloud may write to the inverter"},
 	api.SystemMaintenanceClosed:       {notify.Warning, "Maintenance window closed"},

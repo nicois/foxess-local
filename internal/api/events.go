@@ -34,6 +34,10 @@ const (
 	// SystemGateRuleLoss: the gate check found the inverter's filtering
 	// gone (and re-applied it) — from the check's status file (F2).
 	SystemGateRuleLoss = "gate-rule-loss"
+	// SystemGateNotApplied: the gate check found the gate never applied
+	// while the boot-time drop still blocks the inverter (no cloud, no
+	// data for the app), and applied it (DEF-012).
+	SystemGateNotApplied = "gate-not-applied"
 	// SystemUpgradeRolledBack: the upgrade guard restored the previous
 	// binary (F2).
 	SystemUpgradeRolledBack = "upgrade-rolled-back"

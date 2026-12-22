@@ -1415,8 +1415,9 @@ paths:
         back, gate rule loss, upgrade rolled back (critical; "back
         online" and "grid back" are info); alerts
         (failed commands and schedules, a write refused by the hourly
-        budget, low disk), maintenance-window and forward-mode changes
-        (warning; ntfy priority high). "Back online" is info (ntfy
+        budget, low disk), the gate not applied (the boot-time drop
+        still blocking the inverter), maintenance-window and
+        forward-mode changes (warning; ntfy priority high). "Back online" is info (ntfy
         default). The webhook receives JSON `{source, event, severity,
         title, message, ts}`; ntfy a text body with `Title`, `Priority`
         and `Tags` headers. A repeat of the same notice within 15 minutes
@@ -3693,7 +3694,7 @@ components:
       properties:
         type:
           type: string
-          enum: [forward-mode-changed, maintenance-opened, maintenance-extended, maintenance-expired, maintenance-closed, alert, gate-rule-loss, upgrade-rolled-back, grid-lost, grid-restored, unclean-restart, battery-low, battery-forecast-low, counter-reset, firmware-task, firmware-saved, firmware-download-failed, schedule-override-started, schedule-override-ended, notice]
+          enum: [forward-mode-changed, maintenance-opened, maintenance-extended, maintenance-expired, maintenance-closed, alert, gate-rule-loss, gate-not-applied, upgrade-rolled-back, grid-lost, grid-restored, unclean-restart, battery-low, battery-forecast-low, counter-reset, firmware-task, firmware-saved, firmware-download-failed, schedule-override-started, schedule-override-ended, notice]
         detail:
           type: string
     ResyncEvent:
