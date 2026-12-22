@@ -412,8 +412,9 @@ ip -n inv addr add 192.0.2.10/24 dev inv0; ip -n inv link set inv0 up
 ip -n inv route add default via 192.0.2.1
 bash apply-gate.sh up
 mkfifo /run/ready
+exec 3<>/run/ready  # read-write: never blocks, so the read below stays bounded
 GATE_E2E_ROLE=listen GATE_E2E_READY=/run/ready $GATE_E2E_HELPER & l=$!
-read -r -t 10 _ </run/ready
+read -r -t 10 _ <&3
 GATE_E2E_ROLE=dial ip netns exec inv $GATE_E2E_HELPER
 wait $l
 '`)
