@@ -3,12 +3,15 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"foxesslocal/deploy"
 	"foxesslocal/internal/api"
 	"foxesslocal/internal/notify"
+
+	"gopkg.in/yaml.v3"
 )
 
 // gateFilesHost lays out a host's gate files in a temp dir: the gate
@@ -124,5 +127,48 @@ func TestGateFilesOutdatedNotice(t *testing.T) {
 	n, ok := systemNotices[api.SystemGateFilesOutdated]
 	if !ok || n.sev != notify.Warning || !strings.Contains(n.title, "installer") {
 		t.Fatalf("notice %+v (notified %v)", n, ok)
+	}
+}
+
+// the Gate files line is part of GET /setup, so its id is in the spec's
+// Setup.checks[].id enum: a client that validates responses accepts it.
+func TestGateFilesCheckInSpec(t *testing.T) {
+	b, err := os.ReadFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas struct {
+				Setup struct {
+					Properties struct {
+						Checks struct {
+							Items struct {
+								Properties struct {
+									ID struct {
+										Enum []string `yaml:"enum"`
+									} `yaml:"id"`
+								} `yaml:"properties"`
+							} `yaml:"items"`
+						} `yaml:"checks"`
+					} `yaml:"properties"`
+				} `yaml:"Setup"` //nolint:tagliatelle // the spec's own schema name
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "apply-gate.sh")
+	if err := os.WriteFile(script, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := gateFilesCheck(script, filepath.Join(dir, "gate-revision"), 1, "v9.9.9")
+	if !ok {
+		t.Fatal("no Gate files line with apply-gate.sh present")
+	}
+	if enum := doc.Components.Schemas.Setup.Properties.Checks.Items.Properties.ID.Enum; !slices.Contains(enum, c.ID) {
+		t.Fatalf("check id %q is not in Setup.checks[].id's enum %v", c.ID, enum)
 	}
 }
