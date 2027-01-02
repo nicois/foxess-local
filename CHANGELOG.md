@@ -20,6 +20,11 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+### Changed
+
+- Releases are no longer reviewed by Greptile, which ended its free
+  tier.
+
 ## [v0.12.0] - 2027-01-02
 
 ### Added
