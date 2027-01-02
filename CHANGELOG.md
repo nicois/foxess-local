@@ -20,6 +20,8 @@ version; anything else bumps the patch version.
 
 ## [Unreleased]
 
+## [v0.12.0] - 2027-01-02
+
 ### Added
 
 - `foxess-local backup` and `foxess-local restore`: the database,
