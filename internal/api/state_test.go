@@ -154,6 +154,9 @@ func assertEmptyStateJSON(t *testing.T, body string) {
 	if !contains(body, `"energy":{"grid_export_kwh":null`) {
 		t.Errorf("empty state: energy counters must be null before a read, got %s", body)
 	}
+	if !contains(body, `"bms_charge_kwh":null,"bms_discharge_kwh":null,"bms_as_of":null`) {
+		t.Errorf("empty state: the BMS totals must be null before a snapshot, got %s", body)
+	}
 }
 
 // assertEmptyState checks the spec's empty-state shape on a decoded body

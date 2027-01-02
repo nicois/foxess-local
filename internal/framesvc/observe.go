@@ -23,6 +23,9 @@ const (
 	// EventBMSSoc: an inverter snapshot (snap61) carried the BMS's SoC in
 	// 0.1 % (BMSSocDeciPct, at TS; profile §4 1908).
 	EventBMSSoc = "bms-soc"
+	// EventBMSEnergy: an inverter snapshot carried the BMS's lifetime
+	// energy totals (BMSEnergyIn / BMSEnergyOut, at TS; profile §4 187a).
+	EventBMSEnergy = "bms-energy"
 )
 
 // Event is one observed stack event. The observer is called on the hook
@@ -33,7 +36,8 @@ type Event struct {
 	Kind   string
 	ConnID string
 	// TS is when the sample was taken (Telemetry: the time its row is
-	// stored under; BMSSoc: the snapshot's arrival). Zero for the rest.
+	// stored under; BMSSoc, BMSEnergy: the snapshot's arrival). Zero for
+	// the rest.
 	TS time.Time
 
 	// SessionDown
@@ -60,6 +64,10 @@ type Event struct {
 	BMSChargeIn   uint16
 	BMSChargeOut  uint16
 	BMSHasIn      bool
+
+	// BMSEnergy, 0.1 kWh
+	BMSEnergyIn  uint32
+	BMSEnergyOut uint32
 
 	// FirmwareTask
 	FwTask   *frame.FwTask

@@ -97,6 +97,10 @@ func (h *handle) svcObs(ev framesvc.Event) {
 		for _, f := range h.energy.observe(*ev.Energy, h.clk()) {
 			h.bus.PublishSystem(api.SystemEvent{Type: api.SystemCounterReset, Detail: f})
 		}
+	case framesvc.EventBMSEnergy:
+		for _, f := range h.energy.observeBMS(ev.BMSEnergyIn, ev.BMSEnergyOut, ev.TS) {
+			h.bus.PublishSystem(api.SystemEvent{Type: api.SystemCounterReset, Detail: f})
+		}
 	case framesvc.EventWrite:
 		h.publishConfig(api.SectionsOf(writtenAddrs(ev.PDU)))
 	case framesvc.EventFirmwareTask:

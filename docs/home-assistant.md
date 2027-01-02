@@ -296,12 +296,17 @@ critical ones.
 - Errors are RFC 7807 problem documents with a stable `code`; branch on
   it, not on the text.
 - `state.energy` holds the lifetime counters (kWh, 0.1 kWh resolution,
-  `as_of`, and `sources` saying each comes from an inverter register).
+  `as_of`, and `sources` saying whether each comes from an inverter
+  register or from the battery, `bms`).
   They never decrease. If the inverter's counter goes backwards
   (inverter replaced, firmware reset), the new value is reported and a
   `system` event `counter-reset` names the field: re-baseline rather than
   booking a negative delta. Every `snapshot` event carries `energy` once
-  it has been read.
+  it has been read. `bms_charge_kwh` and `bms_discharge_kwh` are the
+  battery's own totals, the ones on FoxESS's energy page. They differ
+  from the inverter's `battery_*` pair, change about every 5 minutes
+  (`bms_as_of`) and are null after a restart until the first battery
+  snapshot.
 - `state.write_budget` shows, per setting, how many real writes remain
   (`remaining` of `limit`, the burst), how often one comes back
   (`recharge_s`), when the next one does (`next_free_at`) and an empty

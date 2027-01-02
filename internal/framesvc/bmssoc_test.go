@@ -24,13 +24,19 @@ func snap61Payload(socPct, bmsDeci uint16) []byte {
 	put(18, 0x1907, 0, 685)   // remaining charge
 	put(20, 0x1879, 0, 28053) // lifetime charge in
 	put(20, 0x1879, 4, 27001) // and out
+	put(8, 0x187a, 0, 10930)  // lifetime energy in, 76466 as u32
+	put(8, 0x187a, 2, 1)
+	put(8, 0x187a, 4, 6307) // and out, 71843
+	put(8, 0x187a, 6, 1)
 	return p
 }
 
 // TestObserverBMSSoc (profile §4 1908, 2026-11-20): an inverter snap61
 // carrying the BMS's 0.1 % SoC is observed as EventBMSSoc (the SoC
 // estimate anchors to it), stamped with its arrival; one whose tag
-// disagrees with its whole-percent SoC is not.
+// disagrees with its whole-percent SoC is not. The BMS's energy totals
+// (187a) do not depend on that: every snapshot carrying them is observed
+// as EventBMSEnergy (2027-01-02).
 func TestObserverBMSSoc(t *testing.T) {
 	r := newRigBase(t, fullPosture())
 	col := &evCollector{}
@@ -52,6 +58,10 @@ func TestObserverBMSSoc(t *testing.T) {
 		good := mkFrame(t, startC2S, devSnap61, fnData, snap61Payload(67, 679))
 		_, err = fl.client.Write(append(bad, good...))
 		require.NoError(t, err)
+		en := col.wait(t, EventBMSEnergy)
+		require.Equal(t, uint32(76466), en.BMSEnergyIn)
+		require.Equal(t, uint32(71843), en.BMSEnergyOut)
+		require.False(t, en.TS.IsZero())
 		ev := col.wait(t, EventBMSSoc)
 		require.Equal(t, 679, ev.BMSSocDeciPct)
 		require.False(t, ev.TS.IsZero())
@@ -64,11 +74,10 @@ func TestObserverBMSSoc(t *testing.T) {
 
 		r.endFlow(t, fl, upCloudEnd, int64(len(regFrames(t))+len(bad)+len(good)))
 	})
-	n := 0
+	n := map[string]int{}
 	for _, k := range col.kinds() {
-		if k == EventBMSSoc {
-			n++
-		}
+		n[k]++
 	}
-	require.Equal(t, 1, n, "only the snapshot whose tags agree")
+	require.Equal(t, 1, n[EventBMSSoc], "only the snapshot whose tags agree")
+	require.Equal(t, 2, n[EventBMSEnergy], "both snapshots")
 }

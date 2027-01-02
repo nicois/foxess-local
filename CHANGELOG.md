@@ -46,6 +46,10 @@ version; anything else bumps the patch version.
 - `GET /state` says the highest power the inverter accepts in a schedule
   window (`identity.schedule_power`), so far for the KH10. A higher one
   is refused before anything is written.
+- `GET /state` and the live stream carry the battery's own lifetime
+  energy totals (`energy.bms_charge_kwh`, `energy.bms_discharge_kwh`),
+  the ones on FoxESS's energy page. The inverter's own battery totals
+  stay as they were.
 
 ### Changed
 

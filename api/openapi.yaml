@@ -2826,29 +2826,39 @@ components:
         confirms it, then reported as the new value with a `counter-reset`
         system event naming the field (re-baseline; do not book a negative
         delta). A field is null until its first read, and null when this
-        inverter model does not report it.
-      required: [grid_export_kwh, grid_import_kwh, pv_kwh, battery_charge_kwh, battery_discharge_kwh, load_kwh, output_kwh, as_of, sources]
+        inverter model does not report it. The `bms_*` pair is the
+        battery's own count, from the snapshot the inverter sends about
+        every 5 minutes (`bms_as_of`); it follows the same rules, and is
+        null after a start until the first snapshot.
+      required: [grid_export_kwh, grid_import_kwh, pv_kwh, battery_charge_kwh, battery_discharge_kwh, load_kwh, output_kwh, bms_charge_kwh, bms_discharge_kwh, bms_as_of, as_of, sources]
       properties:
         grid_export_kwh: {type: [number, 'null'], description: Energy exported to the grid (feed-in).}
         grid_import_kwh: {type: [number, 'null'], description: Energy imported from the grid.}
         pv_kwh: {type: [number, 'null'], description: Photovoltaic yield.}
-        battery_charge_kwh: {type: [number, 'null'], description: Energy into the battery.}
-        battery_discharge_kwh: {type: [number, 'null'], description: Energy out of the battery.}
+        battery_charge_kwh: {type: [number, 'null'], description: "Energy into the battery, by the inverter's counter."}
+        battery_discharge_kwh: {type: [number, 'null'], description: "Energy out of the battery, by the inverter's counter. It can exceed the energy in: see `bms_discharge_kwh`."}
         load_kwh: {type: [number, 'null'], description: Household consumption.}
         output_kwh: {type: [number, 'null'], description: The inverter's AC output (its "yield" total).}
+        bms_charge_kwh: {type: [number, 'null'], description: "Energy into the battery, by the battery's own counter (the figure on FoxESS's energy page)."}
+        bms_discharge_kwh: {type: [number, 'null'], description: "Energy out of the battery, by the battery's own counter (the figure on FoxESS's energy page)."}
+        bms_as_of:
+          type: [string, 'null']
+          format: date-time
+          description: When the snapshot carrying the `bms_*` pair arrived; null before the first since the start.
         as_of:
           type: [string, 'null']
           format: date-time
-          description: When the counters were last read; null before the first read.
+          description: When the inverter's counters (all but the `bms_*` pair) were last read; null before the first read.
         sources:
           type: object
           description: >-
             Where each reported field comes from: `register` (the
-            inverter's own lifetime total; survives gateway restarts and
-            matches the FoxESS app) or `integrated` (power integrated here).
+            inverter's own lifetime total; survives gateway restarts),
+            `bms` (the battery's own lifetime total) or `integrated`
+            (power integrated here).
           additionalProperties:
             type: string
-            enum: [register, integrated]
+            enum: [register, bms, integrated]
     WriteBudget:
       type: object
       description: >-

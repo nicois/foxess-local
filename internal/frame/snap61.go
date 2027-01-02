@@ -33,6 +33,9 @@ const (
 	snap61CountTag     = 0x1879
 	snap61CountInOff   = 0 // value [0:2] LE: lifetime charge in, the unit of 1907
 	snap61CountOutOff  = 4 // value [4:6] LE: lifetime charge out
+	snap61EnTotTag     = 0x187a
+	snap61EnTotInOff   = 0 // value [0:4] LE u32: lifetime energy in, 0.1 kWh
+	snap61EnTotOutOff  = 4 // value [4:8] LE u32: lifetime energy out
 	snap61CellMaxOff   = 0 // value [0:2] LE s16: highest cell temp, 0.1 °C
 	snap61CellMinOff   = 2 // value [2:4] LE s16: lowest cell temp, 0.1 °C
 )
@@ -66,10 +69,31 @@ type Snap61 struct {
 	HasCellTemps               bool
 	// ChargeIn / ChargeOut are the BMS's lifetime charge in and out (tag
 	// 0x1879 [0:2] / [4:6] LE; profile §4, decoded 2026-11-20), monotone
-	// u16 counters in the unit of EnergyUnits. Valid when HasCounters.
+	// counters in the unit of EnergyUnits: the low 16 bits, which wrap —
+	// take differences only. Valid when HasCounters.
 	ChargeIn, ChargeOut uint16
 	HasCounters         bool
+	// EnergyIn / EnergyOut are the BMS's lifetime energy in and out, 0.1
+	// kWh (tag 0x187a [0:4] / [4:8] LE; profile §4). Valid when HasEnergy:
+	// the tag is there and not all zero (a blank entry, not a total).
+	EnergyIn, EnergyOut uint32
+	HasEnergy           bool
 	Remainder           []byte // unstructured padding: p[292:412] + p[520:626]
+}
+
+// parseLifetime takes the BMS's lifetime charge and energy from the TLV
+// entries.
+func (s *Snap61) parseLifetime() {
+	if v, ok := s.TLV[snap61CountTag]; ok {
+		s.ChargeIn = binary.LittleEndian.Uint16(v[snap61CountInOff : snap61CountInOff+2])
+		s.ChargeOut = binary.LittleEndian.Uint16(v[snap61CountOutOff : snap61CountOutOff+2])
+		s.HasCounters = true
+	}
+	if v, ok := s.TLV[snap61EnTotTag]; ok {
+		s.EnergyIn = binary.LittleEndian.Uint32(v[snap61EnTotInOff : snap61EnTotInOff+4])
+		s.EnergyOut = binary.LittleEndian.Uint32(v[snap61EnTotOutOff : snap61EnTotOutOff+4])
+		s.HasEnergy = s.EnergyIn != 0 || s.EnergyOut != 0
+	}
 }
 
 // ParseSnap61 decodes a 626 B snap61 payload (profile §4).
@@ -109,11 +133,7 @@ func ParseSnap61(p []byte) (Snap61, error) {
 			s.BMSSocDeciPct, s.HasBMSSoc = d, true
 		}
 	}
-	if v, ok := s.TLV[snap61CountTag]; ok {
-		s.ChargeIn = binary.LittleEndian.Uint16(v[snap61CountInOff : snap61CountInOff+2])
-		s.ChargeOut = binary.LittleEndian.Uint16(v[snap61CountOutOff : snap61CountOutOff+2])
-		s.HasCounters = true
-	}
+	s.parseLifetime()
 	if v, ok := s.TLV[snap61EnergyTag]; ok {
 		s.EnergyUnits = binary.LittleEndian.Uint16(v[snap61EnergyValOff : snap61EnergyValOff+2])
 	}

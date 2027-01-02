@@ -740,7 +740,7 @@ func (s *Service) recordC2S(connID string, fl *flow, frames []frame.Frame, asker
 }
 
 // observeC2S raises the events an inverter frame carries: live values
-// (a 150 B tele frame) and the BMS's SoC (a snap61).
+// (a 150 B tele frame), the BMS's SoC and its energy totals (a snap61).
 func (s *Service) observeC2S(connID string, kind frame.Kind, payload []byte, now time.Time) {
 	// frame.Kind is open-ended (SnapKind): the two classes with events
 	//exhaustive:ignore
@@ -755,7 +755,17 @@ func (s *Service) observeC2S(connID string, kind frame.Kind, payload []byte, now
 			s.observe(Event{Kind: EventTelemetry, ConnID: connID, TS: now, Tele: &t})
 		}
 	case frame.KindSnap61:
-		if snap, err := frame.ParseSnap61(payload); err == nil && snap.HasBMSSoc {
+		snap, err := frame.ParseSnap61(payload)
+		if err != nil {
+			return
+		}
+		if snap.HasEnergy {
+			s.observe(Event{
+				Kind: EventBMSEnergy, ConnID: connID, TS: now,
+				BMSEnergyIn: snap.EnergyIn, BMSEnergyOut: snap.EnergyOut,
+			})
+		}
+		if snap.HasBMSSoc {
 			s.observe(Event{
 				Kind: EventBMSSoc, ConnID: connID, TS: now, BMSSocDeciPct: int(snap.BMSSocDeciPct),
 				BMSRemain: int(snap.EnergyUnits), BMSChargeIn: snap.ChargeIn, BMSChargeOut: snap.ChargeOut,
